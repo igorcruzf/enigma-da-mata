@@ -38,7 +38,7 @@
     if (id === '1t') return 'Dentro de um território também vale.';
     if (id === '2u' || id === '2c') return 'Dentro do território também vale.';
     if (id === '2o' || id === '2i') return `Onde tem ${L[id[1]].nome} também vale.`;
-    if (id[0] === '3') return 'No lugar de um deles também vale.';
+    if (id[0] === '3') return 'Onde tem um deles também vale.';
     const { no } = T[id[1]];
     return `${no[0].toUpperCase()}${no.slice(1)} também vale.`;
   }

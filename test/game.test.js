@@ -85,11 +85,11 @@ test('onde não dá para apontar nem marcar', () => {
   const t = begin(3, 'x').opening();
   const [a, b] = t.st.order;
   const out = Number(Object.keys(t.st.marks)[0]);
-  assert.throws(() => t.act(a, 'point', { hex: out, kind: 'ask' }), /já saiu/);
-  assert.throws(() => t.act(a, 'point', { hex: out, kind: 'search' }), /já saiu/);
-  assert.throws(() => t.act(b, 'mark', { hex: out, yes: true }), /já saiu|já tem/i);
-  assert.throws(() => t.act(a, 'point', { hex: 108, kind: 'ask' }), /inválido/);
-  assert.throws(() => t.act(a, 'mark', { hex: -1, yes: true }), /inválido/);
+  assert.throws(() => t.act(a, 'point', { hex: out, kind: 'ask' }), /já foi descartado/);
+  assert.throws(() => t.act(a, 'point', { hex: out, kind: 'search' }), /já foi descartado/);
+  assert.throws(() => t.act(b, 'mark', { hex: out, yes: true }), /já foi descartado|já tem/i);
+  assert.throws(() => t.act(a, 'point', { hex: 108, kind: 'ask' }), /não existe/);
+  assert.throws(() => t.act(a, 'mark', { hex: -1, yes: true }), /não existe/);
   const i = placeWhere(t, a, true);
   assert.throws(() => t.act(a, 'mark', { hex: i, yes: 'sim' }), /pode ou não pode/);
   t.act(a, 'mark', { hex: i, yes: true });
@@ -111,7 +111,7 @@ test('procurar: cada um responde quando quiser, e quem procurou abre as dicas', 
   t.honest(c);
   assert.equal(t.view(b).spot.state, 'all');
   assert.deepEqual([t.view(a).reveal, t.view(b).reveal], [true, false]);
-  assert.throws(() => t.act(b, 'reveal'), /quem procurou/);
+  assert.throws(() => t.act(b, 'reveal'), /Quem procurou/);
   t.act(a, 'reveal');
   assert.deepEqual([t.st.phase, t.st.result.why, t.st.result.winner], ['end', 'achou', a]);
   assert.deepEqual(t.st.result.wrong, []);
@@ -170,7 +170,7 @@ test('apontou o lugar errado: volta atrás só quem apontou, e só antes da resp
   assert.deepEqual([t.st.spot, t.st.marks[i]], [null, undefined], 'a redonda de quem procurou sai junto');
   t.act(a, 'point', { hex: i, kind: 'ask' });
   t.act(b, 'mark', { hex: i, yes: true });
-  assert.throws(() => t.act(a, 'unpoint'), /Já responderam/);
+  assert.throws(() => t.act(a, 'unpoint'), /já respondeu/);
   // quem já tinha marca ali não perde a marca de antes
   const j = placeWhere(t, a, true);
   t.act(a, 'mark', { hex: j, yes: true });

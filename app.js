@@ -43,7 +43,7 @@
     own,
     options: () => ({ ...S.create }),
     end: { ask: 'Encerrar a partida agora? Todo mundo vê onde o Saci estava, e ninguém ganha.' },
-    leave: (st) => (isLive(st) && st.playing ? 'A sua dica se abre para a mesa, e a partida continua sem você.' : ''),
+    leave: (st) => (isLive(st) && st.playing ? 'A sua dica fica aberta para todo mundo, e a partida continua sem você.' : ''),
     note: (id) => (S.onScreen.wins[id] ? plural(S.onScreen.wins[id], 'vitória', 'vitórias') : ''),
     key: (st) => `${isLive(st) ? 'partida' : st.phase}:${st.games}`,
     home: homeView,
@@ -149,9 +149,9 @@
     if (st.phase === 'begin') {
       const n = st.playing ? st.owes[st.me] : 0;
       const owing = st.order.filter((id) => st.owes[id] && !st.gone[id]);
-      if (n) return { title: n === R.FIRST ? `Marque ${R.FIRST === 2 ? 'dois' : R.FIRST} ${NO}` : `Falta mais ${n === 1 ? 'um' : n} ${NO}`, lead: 'São lugares em que o Saci não pode estar, segundo a sua dica.' };
+      if (n) return { title: n === R.FIRST ? `Marque ${R.FIRST === 2 ? 'dois' : R.FIRST} ${NO}` : `Falta mais ${n === 1 ? 'um' : n} ${NO}`, lead: `Escolha ${n === 1 ? 'um lugar' : 'lugares'} onde, pela sua dica, o Saci não está.` };
       const wait = owing.length ? `${owing.length > 1 ? 'Faltam' : 'Falta'} ${list(owing.map((id) => small(st, id)))}.` : '';
-      return far ? { title: `Marquem dois ${NO}`, lead: wait } : { title: 'Esperando os outros marcarem', lead: `${wait} Depois, ${small(st, st.opener)} ${st.opener === st.me ? 'começa' : 'começa'}.` };
+      return far ? { title: `Marquem dois ${NO}`, lead: wait } : { title: 'Esperando os outros marcarem', lead: `${wait} Depois, ${small(st, st.opener)} começa.` };
     }
     const s = st.spot;
     if (!s) {
@@ -273,7 +273,7 @@
   function helpView(st) {
     const out = (clue) => (st.hint && M.about(clue, st.hint) ? 'out' : '');
     const [x] = st.hands;
-    const lead = S.cell ? h(F.clue(S.cell)) : st.hint ? h(F.hint(st.hint)) : 'Pegadas: território do Curupira. Dentes: da Cuca. A dica de cada pessoa é uma destas.';
+    const lead = S.cell ? h(F.clue(S.cell)) : st.hint ? h(F.hint(st.hint)) : `Pegadas são o território do Curupira, e dentes, o da Cuca. A dica de cada um é uma destas${st.level === 'avancado' ? ` ou uma das ${S.inverse ? 'normais' : 'contrárias'}` : ''}.`;
     return play(st, {
       text: { title: `<span class="legenda">${D.token(x.k, false, '')} não pode <i></i> ${D.token(x.k, true, '')} pode ser</span>`, lead },
       piece: sheet(st, out, 'cell'),
@@ -310,7 +310,7 @@
     if (i === null) return wrap('<p class="nota-dock">Toque num lugar do mapa.</p>');
     const there = mine(st).filter((x) => hasMark(x, i));
     const fix = there.length ? `<button class="btn btn-line fino" data-action="fixHere">Corrigir a minha marca</button>` : '';
-    if (isOut(st, i)) return wrap(`<p class="nota-dock">Esse lugar já saiu.</p>${fix}`);
+    if (isOut(st, i)) return wrap(`<p class="nota-dock">Esse lugar já foi descartado.</p>${fix}`);
     const free = mine(st).filter((x) => !hasMark(x, i));
     const now = free.find((x) => x.k === S.hand) || free[0];
     const mark = (yes) => `<button class="btn btn-line fino marcar" data-action="put" data-id="${yes ? 'sim' : 'nao'}">${tokenOf(now, yes)}<span>${yes ? 'Pode ser' : 'Não pode'}</span></button>`;
@@ -365,7 +365,7 @@
       cls: 'com-carta',
       buttons: `
         ${wait ? '' : `<button class="btn ${st.owes[st.me] || debt || !st.spot ? 'btn-go' : 'btn-line'}" data-action="mapOn">${st.owes[st.me] || debt ? 'Escolher onde marcar' : 'Apontar um lugar'}</button>`}
-        <div class="linha-dock links">${links(st) || '<span class="nota-dock">Preste atenção nas marcas dos outros.</span>'}</div>`,
+        <div class="linha-dock links">${links(st) || '<span class="nota-dock">Fique de olho nas marcas dos outros.</span>'}</div>`,
     });
   }
 
@@ -380,7 +380,7 @@
     const self = s.by === st.me;
     const verb = s.kind === 'ask' ? 'pergunta' : 'procura o Saci';
     const text = forOther
-      ? { title: `Marquem por ${h(st.people[now.who])}`, lead: `Quem está na mesa decide junto. ${place(st, s.hex)}.` }
+      ? { title: `Marquem por ${h(st.people[now.who])}`, lead: `Olhem a dica e decidam juntos. ${place(st, s.hex)}.` }
       : { title: 'Pode ser aqui?', lead: self ? `Você procura o Saci: ${place(st, s.hex)}` : `<b>${nameOf(st, s.by)}</b> ${verb}: ${place(st, s.hex)}` };
     const big = (yes) => `<button class="resposta ${yes ? 'sim' : 'nao'}" data-action="say" data-id="${yes ? 'sim' : 'nao'}">${tokenOf(now, yes)}<span>${yes ? 'Pode ser' : 'Não pode'}</span></button>`;
     const buttons = S.yes === null
@@ -476,7 +476,7 @@
   function noticeView(st) {
     if (!isLive(st)) return '';
     const banner = (text, ...buttons) => `<div class="banner"><span>${text}</span>${buttons.map(([a, label, more = '']) => ` <button class="link" data-action="${a}" ${more}>${label}</button>`).join('')}</div>`;
-    if (st.stuck) return banner(`Só ${st.gone[st.me] === '' ? 'você está' : 'uma pessoa está'} na partida agora.`, ...(isHost(st) ? [['endNow', 'Encerrar']] : []));
+    if (st.stuck) return banner(`Só sobrou ${st.gone[st.me] === '' ? 'você' : 'uma pessoa'} na partida.`, ...(isHost(st) ? [['endNow', 'Encerrar']] : []));
     if (st.missing.length && st.playing) return banner(`${h(st.people[st.missing[0]])} está sem sinal.`, ['open', 'Abrir a dica', `data-player="${h(st.missing[0])}"`]);
     const f = st.fixes.filter((x) => x.n > S.fixSeen && x.who !== st.me).at(-1);
     if (f && !S.peek) return banner(`${h(st.people[f.who])} corrigiu uma marca.`, ['fixPeek', 'Ver', `data-n="${f.n}"`], ['fixOk', 'Ok']);
@@ -487,12 +487,12 @@
   // ---------------------------------------------------------------- começo, espera e fim
 
   const MODE = {
-    tela: { name: 'Tela na mesa', desc: 'O mapa fica num tablet, na TV ou num celular a mais, no meio de todo mundo. No seu, a sua dica e as suas marcas.' },
+    tela: { name: 'Tela na mesa', desc: 'O mapa fica à vista de todo mundo, num tablet, na TV ou num celular que sobrar. No seu, ficam a sua dica e as suas marcas.' },
     cada: { name: 'Cada um no seu', desc: 'O mapa inteiro aparece em todos os celulares.' },
   };
-  const LEVEL = { normal: { name: 'Normal', desc: 'São 23 dicas possíveis.' }, avancado: { name: 'Avançado', desc: 'São 48 dicas: também vale o contrário de cada uma.' } };
+  const LEVEL = { normal: { name: 'Normal', desc: 'São 23 dicas possíveis.' }, avancado: { name: 'Avançado', desc: 'Com a oca e o ipê rosa, são 24 dicas. O contrário de cada uma também vale, e aí são 48.' } };
   const ASSIST = {
-    false: { name: 'Clássica', desc: 'Cada um lembra e anota do seu jeito.' },
+    false: { name: 'Clássica', desc: 'Cada um guarda de cabeça ou anota do seu jeito.' },
     true: { name: 'Assistida', desc: 'Toque numa pessoa e veja quais dicas ainda podem ser a dela.' },
   };
 
@@ -511,7 +511,7 @@
       <header class="hero">
         <h1 class="logo">Enigma <span>da mata</span></h1>
         ${HERO}
-        <p class="tagline">O Saci está num lugar do mapa, e cada pessoa sabe <b>uma coisa</b> sobre qual. Pergunte, repare nas respostas e ache primeiro.</p>
+        <p class="tagline">O Saci se escondeu na mata, e cada um tem uma <b>dica secreta</b> de onde ele está. Faça perguntas, junte as pistas e encontre o Saci antes dos outros.</p>
       </header>
       ${resumeBox()}
       ${homeForm(optionsForm(S.create, 'create'))}
@@ -524,16 +524,16 @@
     <details class="howto">
       <summary>Como se joga</summary>
       <ol class="steps">
-        <li>Cada pessoa recebe uma dica secreta, como “a até 2 passos de uma oca”. Todas as dicas juntas só servem para um lugar: é lá que o Saci está.</li>
-        <li>Um passo é ir de um lugar para o vizinho. O lugar de onde se conta também vale.</li>
-        <li>Para começar, cada um marca dois lugares em que o Saci não pode estar, segundo a própria dica.</li>
-        <li>A roda é com vocês. Na sua vez, aponte um lugar e pergunte para alguém, em voz alta: “pode ser aqui?”. A pessoa olha a dica dela e marca no próprio celular: redonda, pode ser; quadrada, não pode.</li>
-        <li>Se a resposta for “não pode”, você também marca um “não pode” seu, em outro lugar. Perguntar conta algo sobre você.</li>
-        <li>Achou que sabe? Em vez de perguntar, procure o Saci. Se já tinha marca sua ali, marque antes outro “pode ser” em outro lugar. Os outros respondem na ordem da roda, até alguém dizer que não pode. Se ninguém disser, abram as dicas.</li>
-        <li>Lugar com uma quadrada já saiu: ninguém pergunta nem procura mais ali.</li>
-        <li>Ninguém confere as marcas durante a partida: errar é risco do jogo. Percebeu um erro seu? Corrija, e a mesa fica sabendo.</li>
+        <li>Cada pessoa recebe uma dica secreta, como “a até 2 passos de uma oca”. Juntando todas as dicas, só sobra um lugar no mapa: é lá que o Saci está.</li>
+        <li>Cada passo leva a um lugar vizinho, e o ponto de partida também vale: “a até 2 passos de uma oca” inclui o lugar da oca.</li>
+        <li>Para começar, cada um olha a própria dica e marca dois lugares onde o Saci não está.</li>
+        <li>Quem controla a vez são vocês, na mesa. Na sua, aponte um lugar e pergunte para alguém, em voz alta: “pode ser aqui?”. A pessoa olha a dica dela e marca no próprio celular. A ficha redonda é “pode ser”, e a quadrada é “não pode”.</li>
+        <li>Se a resposta for “não pode”, você também marca um “não pode” seu, em outro lugar. Ou seja, toda pergunta pode entregar um pouco da sua dica.</li>
+        <li>Acha que descobriu? Na sua vez, em vez de perguntar, procure o Saci ali. Se você já tinha marcado aquele lugar, ponha antes um “pode ser” em outro. Os outros respondem um por um, seguindo a roda, até alguém dizer que não pode. Se ninguém disser, abram as dicas.</li>
+        <li>Lugar com ficha quadrada está descartado: ninguém pergunta nem procura mais ali.</li>
+        <li>O jogo não avisa quando alguém marca errado: é o risco. Percebeu um erro seu? Dá para corrigir, e todo mundo fica sabendo.</li>
       </ol>
-      <p class="nota">Com 2 pessoas, cada uma joga com duas dicas, e a pergunta é sobre uma delas. Uma vez por partida, a mesa pode pedir uma ajuda: uma coisa que nenhuma dica diz.</p>
+      <p class="nota">Com 2 pessoas, cada uma joga com duas dicas, e a pergunta é sobre uma delas. Travou? Uma vez por partida, vocês podem pedir ajuda, e o jogo conta uma coisa que não está em nenhuma dica.</p>
     </details>`;
 
   /** Como ligar a tela do meio da mesa, para quem está com o celular na mão. */
@@ -564,7 +564,7 @@
     return `
       <section class="stage">
         <h2>Chame a turma</h2>
-        <p class="lead">De ${R.MIN_PLAYERS} a ${R.MAX_PLAYERS} pessoas, cada uma no próprio celular. Entram pelo convite ou digitando o código.</p>
+        <p class="lead">De ${R.MIN_PLAYERS} a ${R.MAX_PLAYERS} pessoas, cada uma no seu celular. É só abrir o convite ou digitar o código.</p>
         ${codeTiles(st.code)}
         <div class="bloco convite"><button class="btn btn-line" data-action="share">Convidar</button>${trocaBtn('btn btn-line')}</div>
         ${st.mode === 'tela' ? `<div class="bloco">${screenBox(st)}</div>` : ''}
@@ -582,7 +582,7 @@
     const { why, winner, by, hex } = st.result;
     const spot = place(st, st.target);
     if (why === 'achou') return { title: winner === st.me ? 'Você achou o Saci!' : `${nameOf(st, winner)} achou o Saci!`, lead: `Ele estava aqui: ${spot}.` };
-    if (why === 'engano') return { title: 'O Saci escapou', lead: `${nameOf(st, by)} procurou no lugar errado (${place(st, hex)}), e ninguém disse que não podia. Ele estava em outro: ${spot}.` };
+    if (why === 'engano') return { title: 'O Saci escapou', lead: `${nameOf(st, by)} procurou no lugar errado (${place(st, hex)}), e todo mundo disse que podia ser. Ele estava aqui: ${spot}.` };
     return { title: 'Partida encerrada', lead: `O Saci estava aqui: ${spot}.` };
   }
 
@@ -667,7 +667,7 @@
     const close = '<button class="btn btn-line fino" data-action="unselect" aria-label="Fechar">✕</button>';
     if (S.who) return { title: 'Quem procura?', lead: '', buttons: `${st.order.filter((id) => !st.gone[id]).map((id) => `<button class="btn btn-go fino" data-action="tableSearch" data-player="${h(id)}">${h(st.people[id])}</button>`).join('')}${close}` };
     const out = isOut(st, S.sel);
-    return { title: place(st, S.sel), lead: out ? 'Esse lugar já saiu.' : '', buttons: `${out ? '' : '<button class="btn btn-go fino" data-action="tableAsk">Perguntar</button><button class="btn btn-go fino" data-action="tableWho">Procurar</button>'}${close}` };
+    return { title: place(st, S.sel), lead: out ? 'Esse lugar já foi descartado.' : '', buttons: `${out ? '' : '<button class="btn btn-go fino" data-action="tableAsk">Perguntar</button><button class="btn btn-go fino" data-action="tableWho">Procurar</button>'}${close}` };
   }
 
   function tableMatch(st) {
@@ -813,7 +813,7 @@
     reveal: () => act('reveal'),
     async undo(el, st) {
       const { i, hand } = st.last;
-      if (await ask(`Tirar a última marca (${place(st, i)})? Todo mundo vê.`, 'Tirar')) act('fix', { hex: i, hand, to: null });
+      if (await ask(`Tirar a sua última marca (${place(st, i)})? Todo mundo fica sabendo.`, 'Tirar')) act('fix', { hex: i, hand, to: null });
     },
 
     fixOn: (el, st) => local({ fix: { hand: fixable(st)[0].k, hex: null, to: null }, look: null, sel: null, clueOpen: false }),
@@ -833,7 +833,7 @@
     fixOk: (el, st) => local({ peek: null, fixSeen: st.fixed }),
 
     async hint() {
-      if (await ask('A mesa inteira concorda em pedir ajuda? O jogo conta uma coisa que nenhuma dica diz. Só dá uma vez por partida.', 'Pedir ajuda')) act('hint');
+      if (await ask('Todo mundo topa pedir ajuda? O jogo conta uma coisa que não está em nenhuma dica. Só dá para pedir uma vez por partida.', 'Pedir ajuda')) act('hint');
     },
     async open(el, st) {
       const id = el.dataset.player;

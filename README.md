@@ -1,15 +1,16 @@
 # Enigma da mata
 
-Jogo de dedução para 2 a 5 pessoas em volta da mesma mesa. O Saci está num lugar do mapa, e cada pessoa sabe uma coisa
-sobre qual. Todas as dicas juntas só servem para um lugar. Quem achar primeiro, ganha.
+Jogo de dedução para 2 a 5 pessoas em volta da mesma mesa. O Saci se escondeu na mata, e cada um tem uma dica secreta de
+onde ele está. Juntando todas as dicas, só sobra um lugar no mapa. Quem encontrar o Saci primeiro, ganha.
 
 1. Cada pessoa recebe uma dica secreta, como "a até 2 passos de uma oca". Com 2 pessoas, cada uma joga com duas.
-2. Para começar, cada um marca dois lugares em que o Saci não pode estar, segundo a própria dica.
+2. Para começar, cada um olha a própria dica e marca dois lugares onde o Saci não está.
 3. Na sua vez, aponte um lugar e pergunte para alguém, em voz alta: "pode ser aqui?". A pessoa olha a dica dela e marca no
-   próprio celular: redonda, pode ser; quadrada, não pode. Lugar com uma quadrada já saiu.
-4. Se a resposta for "não pode", você também marca um lugar que a sua dica não deixa.
+   próprio celular. A ficha redonda é "pode ser", e a quadrada é "não pode". Lugar com ficha quadrada está descartado.
+4. Se a resposta for "não pode", você também marca um lugar onde, pela sua dica, o Saci não está.
 5. Em vez de perguntar, dá para procurar o Saci: você marca que pode, e os outros respondem na roda. O primeiro "não pode"
-   acaba com a procura, e você marca um lugar que a sua dica não deixa. Se ninguém disser que não pode, acabou: você achou.
+   acaba com a procura, e você marca um lugar onde, pela sua dica, o Saci não está. Se ninguém disser que não pode, acabou:
+   você achou.
 
 **O jogo nunca responde por ninguém**, nem avisa quem marca errado: errar é risco da mesa. Por isso, uma procura em que
 todos dizem que pode sempre acaba a partida. Se o Saci não estava lá, ele escapou e ninguém ganha. No fim as dicas se
@@ -27,14 +28,15 @@ são sorteados pelo jogo a cada partida.
 
 ## Jeitos de jogar
 
-- **Tela na mesa** (padrão): o mapa fica num tablet, na TV ou num celular a mais, no meio de todo mundo. No celular de
+- **Tela na mesa** (padrão): o mapa fica num tablet, na TV ou num celular que sobrar, à vista de todo mundo. No celular de
   cada um ficam a dica, o que já se sabe dos outros e, para apontar ou marcar, um mapa só com as próprias marcas. Também dá
   para apontar na tela da mesa: o toque escolhe o lugar, e ali aparecem Perguntar e Procurar. Marcar é sempre no celular.
   Se ela cair, a partida continua, e outra pode entrar no lugar.
 - **Cada um no seu**: o mapa inteiro em todos os celulares.
 - **Clássica ou assistida**: tocar numa pessoa mostra só as marcas dela no mapa. Na clássica, há uma folha para anotar à
   mão. Na assistida, a folha já vem com as dicas que ainda podem ser a dela, só pelas marcas que ela pôs.
-- **Normal ou avançado**: 23 dicas possíveis, ou 48, com o contrário de cada uma.
+- **Normal ou avançado**: no normal são 23 dicas possíveis. No avançado entram a oca e o ipê rosa, com mais uma
+  dica (24), e o contrário de cada uma também vale: 48.
 
 ## Como funciona
 

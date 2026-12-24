@@ -2,7 +2,7 @@
 //
 // O Saci está escondido num lugar do mapa. Cada pessoa tem uma dica secreta sobre onde ele pode estar, e todas as
 // dicas juntas deixam um lugar só. Alguém aponta um lugar e pergunta "pode ser aqui?", ou procura o Saci ali, e aí todo
-// mundo responde. Quem responde põe uma marca: redonda, pode ser; quadrada, não pode. Lugar com uma quadrada já saiu.
+// mundo responde. Quem responde põe uma marca: redonda, pode ser; quadrada, não pode. Lugar com quadrada está descartado.
 //
 // O jogo é para gente sentada na mesma mesa, e o app não faz o que a mesa faz melhor:
 //   - não sabe de quem é a vez nem para quem é a pergunta. Isso se diz em voz alta;
@@ -201,24 +201,24 @@
 
         if (d.step !== st.step) fail('Essa partida já passou.');
         const onlyHost = () => {
-          if (roster.host()?.id !== pid) fail('Só quem organiza a sala faz isso.');
+          if (roster.host()?.id !== pid) fail('Só quem organiza a sala pode fazer isso.');
         };
         const inLobby = () => {
           onlyHost();
-          if (st.phase !== 'lobby') fail('Só antes da partida.');
+          if (st.phase !== 'lobby') fail('Isso só dá para mudar antes da partida.');
         };
         const inPhase = (...list) => {
-          if (!list.includes(st.phase)) fail('Agora não.');
+          if (!list.includes(st.phase)) fail('Agora não dá.');
         };
         const onlyPlayer = () => {
           if (!st.order.includes(pid)) fail('Você entra na próxima partida.');
         };
         const hex = (v) => {
-          if (!Number.isInteger(v) || v < 0 || v >= M.SIZE) fail('Lugar inválido.');
+          if (!Number.isInteger(v) || v < 0 || v >= M.SIZE) fail('Esse lugar não existe no mapa.');
           return v;
         };
         const stillIn = (i) => {
-          if (isOut(st, i)) fail('Esse lugar já saiu: alguém disse que não pode ser ali.');
+          if (isOut(st, i)) fail('Esse lugar já foi descartado: alguém disse que não pode ser ali.');
         };
         /** A mão desta ação. Quem só tem uma não precisa dizer qual. */
         const hand = (k) => {
@@ -282,7 +282,7 @@
             onlyPlayer();
             sameSpot();
             if (!st.spot || (st.spot.by && st.spot.by !== pid)) fail('Quem apontou foi outra pessoa.');
-            if (st.spot.said.length) fail('Já responderam nesse lugar.');
+            if (st.spot.said.length) fail('Alguém já respondeu sobre esse lugar.');
             for (const k of st.spot.auto) if (markOf(st, st.spot.hex, k)) takeOff(st, st.spot.hex, k);
             st.spot = null;
             st.at += 1;
@@ -328,7 +328,7 @@
             onlyPlayer();
             if (spotState(st) !== 'all') fail('Ainda falta gente responder.');
             const { hex: i, by } = st.spot;
-            if (pid !== by && isHere(roster, by)) fail('Quem abre é quem procurou.');
+            if (pid !== by && isHere(roster, by)) fail('Quem procurou é que abre as dicas.');
             const right = i === st.target;
             return finish(st, { why: right ? 'achou' : 'engano', winner: right ? by : null, by, hex: i });
           }
