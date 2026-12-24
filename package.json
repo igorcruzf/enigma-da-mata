@@ -1,0 +1,14 @@
+{
+  "name": "enigma-da-mata",
+  "version": "1.0.0",
+  "description": "Jogo de dedução em que cada pessoa sabe uma coisa sobre onde o Saci está, com o mapa numa tela no meio da mesa.",
+  "main": "dev-server.js",
+  "scripts": {
+    "start": "node dev-server.js",
+    "test": "node --test test/mapa.test.js test/game.test.js"
+  },
+  "engines": {
+    "node": ">=18"
+  },
+  "license": "MIT"
+}

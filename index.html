@@ -1,0 +1,42 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#EBD9B4">
+  <meta name="description" content="Cada pessoa sabe uma coisa sobre onde o Saci está. Pergunte, observe as respostas e ache o lugar antes dos outros. De 2 a 5, com o mapa numa tela no meio da mesa ou no celular de cada um.">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="Igoteca">
+  <meta property="og:locale" content="pt_BR">
+  <meta property="og:title" content="Enigma da mata · jogo de dedução">
+  <meta property="og:description" content="Cada pessoa sabe uma coisa sobre onde o Saci está. Pergunte, observe as respostas e ache o lugar antes dos outros. De 2 a 5.">
+  <meta property="og:url" content="https://igorcruzf.github.io/enigma-da-mata/">
+  <meta property="og:image" content="https://igorcruzf.github.io/enigma-da-mata/og.png">
+  <meta property="og:image:type" content="image/png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="Capa do jogo Enigma da mata: o redemoinho do Saci num mapa de cordel">
+  <meta name="twitter:card" content="summary_large_image">
+  <title>Enigma da mata</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='-40 -40 80 80'%3E%3Cpolygon points='38 0 19 33 -19 33 -38 0 -19 -33 19 -33' fill='%234C9A57' stroke='%231D1410' stroke-width='5'/%3E%3Cg transform='translate(-1 3) scale(.8)'%3E%3Cpath d='M-26 14C-24 -12 -12 -30 10 -32C24 -33 34 -24 33 -13C32 -6 25 -5 22 -11C20 -15 16 -15 15 -10C13 0 22 6 25 14Z' fill='%23E5262B' stroke='%231D1410' stroke-width='6'/%3E%3Crect x='-31' y='10' width='61' height='13' rx='6.5' fill='%23FF5A4F' stroke='%231D1410' stroke-width='6'/%3E%3C/g%3E%3C/svg%3E">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:wght@400;700&family=Londrina+Solid:wght@400;900&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="style.css?v=1">
+  <!-- da Igoteca, os mesmos arquivos para todos os jogos: mesa.js é o convite, a estante e a troca de jogo;
+       base.js é a sala, os toques, a arrumação da tela e a tela do meio da mesa -->
+  <script src="/mesa.js"></script>
+  <script src="/base.js"></script>
+</head>
+<body>
+  <div id="app" aria-live="polite"></div>
+  <div id="toast" role="status" aria-live="assertive"></div>
+  <script src="vendor/salas.js?v=4"></script>
+  <script src="nomes.js?v=1"></script>
+  <script src="mapa.js?v=1"></script>
+  <script src="falas.js?v=1"></script>
+  <script src="desenho.js?v=1"></script>
+  <script src="game.js?v=1"></script>
+  <script src="app.js?v=1"></script>
+</body>
+</html>
