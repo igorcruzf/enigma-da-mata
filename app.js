@@ -9,28 +9,33 @@
   const R = Enigma;
   const KEY = 'enigma-da-mata:';
 
-  /** O que é só deste celular, enquanto a sala está aberta. */
+  /** O que é só deste aparelho, enquanto a sala está aberta. */
   const own = () => ({
     game: 0, // partida que está na tela
+    at: 0, // quantas vezes já tinham apontado, na última vez que esta tela mudou
     clueOpen: false, // a minha dica está à vista
     look: null, // ficha aberta: o id de uma pessoa, ou 'ajuda'
     lookHand: 0, // com duas dicas por pessoa, qual delas
     face: null, // na ficha: 'mapa' ou 'folha'
     inverse: false, // na folha do avançado, as dicas ao contrário
     cell: null, // dica tocada na folha, para ler por extenso
-    sel: null, // lugar que toquei
-    to: null, // para quem vou perguntar, ou 'saci'
-    yes: null, // resposta escolhida, antes de confirmar
-    hand: null, // com qual das minhas marcas
-    fix: null, // correção em andamento: { hand, hex, to }
+    map: false, // o mapa de escolher lugar está aberto neste celular (na tela da mesa, ele fica fechado)
     here: false, // mapa inteiro neste celular, com o jogo na tela da mesa
-    acted: false, // no momento de antes, a partida esperava por mim
-    pointSeen: '',
+    wide: false, // no lugar apontado, o mapa todo em vez da janela de perto
+    sel: null, // lugar que toquei
+    hand: null, // com qual das minhas marcas
+    yes: null, // resposta escolhida, antes de confirmar
+    pass: -1, // a pergunta que não era comigo (o `at` dela)
+    fix: null, // correção em andamento: { hand, hex, to }
+    peek: null, // correção de outra pessoa que estou olhando
+    fixSeen: 0, // até qual correção já vi
     hintSeen: null,
+    rang: '', // o último momento em que este celular chamou a pessoa
+    who: false, // na tela da mesa: escolhendo quem procura
     endHand: null, // no fim, só as marcas desta dica
   });
 
-  const { S, h, plural, list, ask, toast, act, actFor, render, isHost, isLive, trocaBtn, resumeBox, homeForm, endMatch, inviteUrl, tableUrl, tableButton, qr, start } = Base.game({
+  const { S, h, plural, list, ask, toast, buzz, act, actFor, rest, render, isHost, isLive, trocaBtn, resumeBox, homeForm, endMatch, inviteUrl, tableUrl, tableButton, qr, start } = Base.game({
     game: R.definition(),
     title: NOMES.jogo,
     live: R.LIVE,
@@ -45,10 +50,11 @@
     screen: gameView,
     table: tableView,
     notice: noticeView,
-    needsMe: (st) => st.acting || st.proxy,
+    needsMe,
+    need: { title: 'É com você' },
     before,
     after,
-    anytime: ['clue', 'look', 'close', 'face', 'inverse', 'cell', 'note', 'lookHand', 'here', 'help', 'flat', 'endHand', 'howScreen'],
+    anytime: ['clue', 'look', 'close', 'face', 'inverse', 'cell', 'note', 'lookHand', 'here', 'help', 'flat', 'endHand', 'howScreen', 'fixOk', 'wide'],
     action: (a, el, st) => (actions[a] ? actions[a](el, st) : act(a)),
   });
 
@@ -81,111 +87,106 @@
 
   // ---------------------------------------------------------------- útil
 
-  const nameOf = (st, id) => (id === st.me ? 'Você' : h(st.people[id] || 'Alguém'));
+  const nameOf = (st, id) => (id && id === st.me ? 'Você' : h(st.people[id] || 'Alguém'));
+  const small = (st, id) => (id === st.me ? 'você' : h(st.people[id] || 'alguém'));
   const handsOf = (st, id) => st.hands.filter((x) => x.who === id);
   const mine = (st) => handsOf(st, st.me);
   const others = (st) => {
     const k = st.order.indexOf(st.me);
     return k < 0 ? st.order : [...st.order.slice(k + 1), ...st.order.slice(0, k)];
   };
-  const isOut = (st, i) => st.cubes[i] !== undefined;
-  const silentAt = (st, i, id) => handsOf(st, id).filter((x) => !x.yes.includes(i) && !x.no.includes(i));
-  const canAsk = (st, id) => id !== st.me && !st.gone[id] && !handsOf(st, id).some((x) => x.open);
-  const PICK = ['place', 'turn', 'extra', 'pay'];
-  const picking = (st) => st.acting && PICK.includes(st.phase);
-  const answering = (st) => st.phase === 'answer' && (st.acting || st.proxy);
-  /** O mapa inteiro mora neste celular? */
+  const noAt = (st, i) => st.cubes[i] || [];
+  const yesAt = (st, i) => st.discs[i] || [];
+  const isOut = (st, i) => noAt(st, i).length > 0;
+  const hasMark = (x, i) => x.yes.includes(i) || x.no.includes(i);
+  /** As marcas que eu posso corrigir: as minhas, e as de quem sumiu com a dica aberta, porque a mesa marca por ela. */
+  const fixable = (st) => (st.playing ? st.hands.filter((x) => (x.who === st.me || (x.open && st.gone[x.who])) && x.yes.length + x.no.length) : []);
+  /** De quem são estas mãos, sem repetir. */
+  const names = (st, hands) => list([...new Set(hands.map((k) => st.hands[k].who))].map((id) => small(st, id)));
+  const missingOnes = (st, hands) => `${new Set(hands.map((k) => st.hands[k].who)).size > 1 ? 'Faltam' : 'Falta'} ${names(st, hands)}`;
+  /** O mapa inteiro, com as marcas de todos, mora neste celular? */
   const wholeMap = (st) => st.mode === 'cada' || S.here || !st.playing;
 
   const NO = '“não pode”';
   const YES = '“pode ser”';
-  const tokenOf = (x, yes = true, cls = 'ficha') => D.token(x.k, yes, x.label, cls);
+  const tokenOf = (x, yes = true, cls = 'ficha') => D.token(x.k, yes, h(x.label), cls);
   const place = (st, i) => F.place(st.map, i);
-  /** O lugar e o que já disseram dele, para quem ouve a tela. */
-  const spoken = (st) => (i) => h([
-    place(st, i),
-    isOut(st, i) ? `não pode, disse ${st.people[st.hands[st.cubes[i]].who]}` : '',
-    (st.discs[i] || []).length ? `pode ser, disse ${list(st.discs[i].map((k) => st.people[st.hands[k].who]))}` : '',
-  ].filter(Boolean).join('. '));
+  /** O que já disseram de um lugar. */
+  function saidOf(st, i) {
+    const who = (hands, verb) => (hands.length ? `${names(st, hands).replace(/^./, (c) => c.toUpperCase())} ${new Set(hands.map((k) => st.hands[k].who)).size > 1 ? 'disseram' : 'disse'} que ${verb}.` : '');
+    return [who(noAt(st, i), 'não pode'), who(yesAt(st, i), 'pode ser')].filter(Boolean).join(' ').replace('Você disse', 'Você disse');
+  }
+  const spoken = (st) => (i) => h([place(st, i), saidOf(st, i).replace(/&[^;]*;/g, '')].filter(Boolean).join('. '));
 
   const board = (st, o = {}) => D.board(st.map, {
     cubes: st.cubes, discs: st.discs, labels: st.hands.map((x) => h(x.label)), name: o.pick ? spoken(st) : null, label: 'Mapa da mata', ...o,
   });
 
+  // ---------------------------------------------------------------- com quem é
+
+  /** As marcas que esta pessoa devia pôr no lugar apontado. Quem pergunta não responde a própria pergunta. */
+  function toAnswer(st) {
+    if (!st.spot || !st.playing) return [];
+    if (st.spot.kind === 'ask' && (st.spot.by === st.me || S.pass === st.at)) return [];
+    return st.answer.length ? st.answer : st.proxy;
+  }
+  function needsMe(st) {
+    if (!isLive(st) || !st.playing) return false;
+    return st.owes[st.me] > 0 || st.reveal || (!!st.spot && st.spot.kind === 'search' && st.answer.length > 0);
+  }
+
   // ---------------------------------------------------------------- o que está acontecendo, em palavras
 
-  /** O último lance, em uma frase. */
-  function newsOf(st) {
-    const n = st.news;
-    if (!n) return '';
-    const who = nameOf(st, n.who);
-    const you = n.who === st.me;
-    const spot = place(st, n.hex);
-    switch (n.how) {
-      case 'yes': return `${who} disse que pode ser: ${spot}.`;
-      case 'no': return `${who} disse que não pode: ${spot}.`;
-      case 'place': return `${who} ${you ? 'marcou' : 'marcou'} um ${NO}: ${spot}.`;
-      case 'extra': return `${who} marcou mais um ${YES}: ${spot}.`;
-      case 'fix': return `${who} corrigiu uma marca: ${spot}.`;
-      default: return '';
+  /** Quem respondeu por último no lugar apontado. */
+  const answered = (st, yes) => {
+    const there = yes ? yesAt(st, st.spot.hex) : noAt(st, st.spot.hex);
+    const k = [...st.spot.said].reverse().find((x) => there.includes(x)) ?? there[there.length - 1];
+    return st.hands[k].who;
+  };
+
+  /** O momento da partida, para quem não tem nada a responder e para a tela da mesa. `far`: é a tela da mesa. */
+  function story(st, far = false) {
+    if (st.phase === 'begin') {
+      const n = st.playing ? st.owes[st.me] : 0;
+      const owing = st.order.filter((id) => st.owes[id] && !st.gone[id]);
+      if (n) return { title: n === R.FIRST ? `Marque ${R.FIRST === 2 ? 'dois' : R.FIRST} ${NO}` : `Falta mais ${n === 1 ? 'um' : n} ${NO}`, lead: 'São lugares em que o Saci não pode estar, segundo a sua dica.' };
+      const wait = owing.length ? `${owing.length > 1 ? 'Faltam' : 'Falta'} ${list(owing.map((id) => small(st, id)))}.` : '';
+      return far ? { title: `Marquem dois ${NO}`, lead: wait } : { title: 'Esperando os outros marcarem', lead: `${wait} Depois, ${small(st, st.opener)} ${st.opener === st.me ? 'começa' : 'começa'}.` };
     }
+    const s = st.spot;
+    if (!s) {
+      return { title: `${nameOf(st, st.opener)} começa`, lead: far ? 'Toque num lugar, aqui ou no celular, e pergunte para alguém: pode ser aqui?' : 'Aponte um lugar e pergunte para alguém, em voz alta: pode ser aqui?' };
+    }
+    const where = place(st, s.hex);
+    const by = nameOf(st, s.by);
+    if (s.state === 'all') return { title: 'Todo mundo disse que pode ser', lead: st.reveal ? 'É com você: abra as dicas.' : `${by} abre as dicas${far ? ' no celular' : ''}.` };
+    if (s.state === 'open') {
+      if (s.kind === 'search') return { title: s.by === st.me ? 'Você procura o Saci' : `${by} procura o Saci`, lead: far ? `${missingOnes(st, s.waiting)}` : `${where}. ${missingOnes(st, s.waiting)}.` };
+      return { title: s.by ? (s.by === st.me ? 'Você apontou' : `${by} pergunta`) : 'Pode ser aqui?', lead: s.by === st.me ? `${where}. Diga em voz alta para quem é a pergunta.` : s.by ? `Pode ser aqui? ${where}.` : where };
+    }
+    const no = s.state === 'no';
+    const debt = !st.owed ? '' : st.owed === st.me ? `Agora marque um ${NO} seu, em outro lugar.` : `${by} marca um ${NO} em outro lugar.`;
+    return { title: `${nameOf(st, answered(st, !no))} disse que ${no ? 'não pode' : 'pode ser'}`, lead: debt || `${where}.` };
   }
 
-  /** O título e a frase da tela, para quem está esperando e para a tela da mesa. */
-  function watching(st) {
-    const turn = nameOf(st, st.turn);
-    if (st.phase === 'place') return { title: `Vez de ${turn}`, lead: `Cada pessoa marca ${plural(R.ROUNDS, 'lugar', 'lugares')} em que o Saci não pode estar.` };
-    if (st.phase === 'turn') return { title: st.turn === st.me ? 'Sua vez' : `Vez de ${turn}`, lead: newsOf(st) };
-    if (st.phase === 'extra') return { title: `${turn} procura o Saci`, lead: `Antes, marca mais um ${YES} em outro lugar.` };
-    const { by, kind, hex, queue } = st.pawn;
-    if (st.phase === 'answer') {
-      const who = st.people[queue[0]];
-      const you = by === st.me;
-      const to = queue[0] === st.me ? 'você' : h(who);
-      return kind === 'ask'
-        ? { title: `${you ? 'Você perguntou' : `${nameOf(st, by)} pergunta`} para ${to}`, lead: `Pode ser aqui? ${place(st, hex)}.` }
-        : { title: you ? 'Você procura o Saci' : `${nameOf(st, by)} procura o Saci`, lead: `${place(st, hex)}. ${queue[0] === st.me ? 'Você responde' : `${h(who)} responde`} agora.` };
-    }
-    return { title: `${turn} vai marcar um ${NO}`, lead: `${nameOf(st, st.news.who)} disse que não pode: ${place(st, hex)}.` };
-  }
-
-  /** O mesmo, para quem tem de fazer algo agora. */
-  function doing(st) {
-    if (answering(st)) {
-      const { by, kind, hex, queue } = st.pawn;
-      if (st.proxy) {
-        const [x] = silentAt(st, hex, queue[0]);
-        return { title: `${h(st.people[queue[0]])} não está. Marquem juntos`, lead: h(F.clue(x.clue)) };
-      }
-      return { title: 'Pode ser aqui?', lead: `${place(st, hex)}. ${nameOf(st, by)} ${kind === 'ask' ? 'perguntou para você' : 'está procurando o Saci'}.` };
-    }
-    if (S.sel !== null) {
-      const there = [isOut(st, S.sel) ? 'Já saiu.' : '', (st.discs[S.sel] || []).length ? `Já ${st.discs[S.sel].length === 1 ? 'disse' : 'disseram'} que pode: ${h(list([...new Set(st.discs[S.sel].map((k) => (st.hands[k].who === st.me ? 'você' : st.people[st.hands[k].who])))]))}.` : ''].filter(Boolean).join(' ');
-      return { title: place(st, S.sel), lead: there || { turn: 'Pergunte para alguém, ou procure o Saci aqui.', place: 'A sua dica diz que não pode ser aqui?', pay: 'A sua dica diz que não pode ser aqui?', extra: 'A sua dica deixa ser aqui?' }[st.phase] };
-    }
-    const where = wholeMap(st) ? '' : ', aqui ou na tela da mesa';
-    if (st.phase === 'turn') return { title: 'Sua vez', lead: `Toque num lugar${where}. Depois, pergunte ou procure o Saci.` };
-    if (st.phase === 'extra') return { title: `Marque mais um ${YES}`, lead: 'Você já tem marca onde quer procurar. Escolha outro lugar que a sua dica deixa.' };
-    if (st.phase === 'pay') return { title: `Agora marque um ${NO}`, lead: `${nameOf(st, st.news.who)} disse que não pode. Mostre também um lugar que a sua dica não deixa.` };
-    return { title: `Marque um ${NO}`, lead: `Toque num lugar que a sua dica não deixa${where}.` };
-  }
+  /** Uma correção, em uma frase. */
+  const fixText = (st, f) => `${place(st, f.hex)}. Antes, ${f.was ? YES : NO}. Agora, ${f.now === null ? 'sem marca' : f.now ? YES : NO}.`;
 
   // ---------------------------------------------------------------- as pessoas, no alto
 
   function chips(st) {
     const person = (id) => {
-      const on = S.look === id;
-      const state = st.actor === id ? 'na vez' : st.gone[id] === 'left' ? 'saiu' : st.gone[id] ? 'ausente' : '';
-      return `<button class="chip${st.actor === id ? ' vez' : ''}${st.gone[id] ? ' fora' : ''}" data-action="look" data-player="${h(id)}" aria-expanded="${on}" aria-label="${h(st.people[id])}${state ? `, ${state}` : ''}. Ver o que já disse">
+      const state = st.gone[id] === 'left' ? 'saiu' : st.gone[id] ? 'ausente' : '';
+      return `<button class="chip${st.gone[id] ? ' fora' : ''}" data-action="look" data-player="${h(id)}" aria-expanded="${S.look === id}" aria-label="${h(st.people[id])}${state ? `, ${state}` : ''}. Ver o que já disse">
         <span class="fichas">${handsOf(st, id).map((x) => tokenOf(x)).join('')}</span><span class="nome">${h(st.people[id])}</span></button>`;
     };
-    const me = st.playing ? `<button class="chip minha${st.actor === st.me ? ' vez' : ''}" data-action="clue" aria-pressed="${S.clueOpen}">
+    const me = st.playing ? `<button class="chip minha" data-action="clue" aria-pressed="${S.clueOpen}">
         <span class="fichas">${mine(st).map((x) => tokenOf(x)).join('')}</span><span class="nome">${S.clueOpen ? 'Esconder' : mine(st).length > 1 ? 'Minhas dicas' : 'Minha dica'}</span></button>` : '';
     return `<nav class="roda" aria-label="Pessoas">${me}${others(st).map(person).join('')}
       <button class="chip ajuda" data-action="help" aria-expanded="${S.look === 'ajuda'}" aria-label="Ajuda: marcas e dicas do jogo"><span class="sinal">?</span><span class="nome">Ajuda</span></button></nav>`;
   }
 
-  const speech = ({ title, lead, art = '' }) => `<div class="fala${art ? ' com-arte' : ''}">${art}<div><h2>${title}</h2>${lead ? `<p class="lead">${lead}</p>` : ''}</div></div>`;
+  const speech = ({ title, lead }) => `<div class="fala"><h2>${title}</h2>${lead ? `<p class="lead">${lead}</p>` : ''}</div>`;
 
   /** Uma tela da partida: quem está na mesa, o que se lê, a peça e os botões. */
   const play = (st, { text, piece, buttons, cls = '' }) => `
@@ -193,12 +194,14 @@
     <section class="palco ${cls}">${piece}</section>
     <footer class="dock">${buttons}</footer>`;
 
-  /** A minha dica por extenso, no lugar da frase da vez. */
-  function clueSpeech(st) {
-    const list = mine(st);
-    if (list.length > 1) return { title: list.map((x) => `<span class="linha">${tokenOf(x)} ${h(F.clue(x.clue))}</span>`).join(''), lead: '' };
-    const [{ clue }] = list;
-    return { title: h(F.clue(clue)), lead: h(F.detail(clue)), art: D.clueIcon(clue, 'dica-icone') };
+  /** O mapa de perto, em volta de um lugar, na janela. */
+  const windowOn = (st, i, o = {}) => `<div class="janela">${board(st, { zoom: i, fill: true, ...o })}</div>`;
+
+  /** A minha dica numa tira, embaixo do mapa: fechada, até eu tocar. */
+  function clueStrip(st, hands = mine(st)) {
+    const open = S.clueOpen || hands.some((x) => x.who !== st.me);
+    if (!open) return `<button class="tira fechada" data-action="clue" aria-pressed="false" data-id="tira">${hands.length > 1 ? 'Ver as minhas dicas' : 'Ver a minha dica'}</button>`;
+    return hands.map((x) => `<button class="tira" data-action="clue" aria-pressed="true" data-id="tira${x.k}">${D.clueIcon(x.clue, 'tira-icone')}<span><small>${x.who === st.me ? (hands.length > 1 ? `Dica ${h(x.label)}` : 'Sua dica') : `Dica de ${h(st.people[x.who])}`}</small><b>${h(F.clue(x.clue))}</b></span></button>`).join('');
   }
 
   // ---------------------------------------------------------------- a folha de dicas
@@ -221,7 +224,7 @@
   }
   const inverseSwitch = (st) => (st.level === 'avancado' ? `<button class="btn btn-line fino" data-action="inverse">${S.inverse ? 'Ver as normais' : 'Ver as contrárias'}</button>` : '');
 
-  /** O que se sabe de uma pessoa: as marcas dela no mapa e as dicas que ainda podem ser a dela. */
+  /** O que se sabe de uma pessoa: as marcas dela no mapa e as dicas que ainda podem ser a dela. Só as marcas dela. */
   function personView(st) {
     const id = S.look;
     const hands = handsOf(st, id);
@@ -229,7 +232,7 @@
     const name = h(st.people[id]);
     const face = S.face || (st.assist ? 'folha' : 'mapa');
     const said = x.yes.length + x.no.length ? `Marcou ${[x.yes.length ? `${x.yes.length} ${YES}` : '', x.no.length ? `${x.no.length} ${NO}` : ''].filter(Boolean).join(' e ')}` : 'Ainda não marcou nada';
-    const cellText = S.cell && face === 'folha' ? F.clue(S.cell) : '';
+    const cellText = S.cell && face === 'folha' ? h(F.clue(S.cell)) : '';
     let text;
     let piece;
     if (x.clue) {
@@ -240,15 +243,11 @@
       piece = board(st, { only: x.k });
     } else if (st.assist) {
       const can = new Set(M.possible(st.map, st.level, x, st.hint));
-      const n = can.size;
-      text = {
-        title: n === 1 ? `Só uma dica combina com ${name}` : n ? `${n} dicas ainda podem ser de ${name}` : `Nenhuma dica combina com as marcas de ${name}`,
-        lead: cellText ? h(cellText) : `${said}. Toque numa dica para ler.`,
-      };
+      text = { title: `${plural(can.size, 'dica ainda pode', 'dicas ainda podem')} ser de ${name}`, lead: cellText || `${said}. Toque numa dica para ler.` };
       piece = sheet(st, (clue) => (can.has(clue) ? 'ok' : 'out'), 'cell');
     } else {
       const mark = notes(st, x.k);
-      text = { title: `Suas anotações sobre ${name}`, lead: cellText ? h(cellText) : 'Toque numa dica para riscar, tocar de novo para marcar. Só você vê.' };
+      text = { title: `Suas anotações sobre ${name}`, lead: cellText || 'Toque numa dica para riscar, e de novo para marcar. Só você vê.' };
       piece = sheet(st, (clue) => mark[clue] || '', 'note');
     }
     const tab = (k, label) => `<button class="aba-ficha" role="radio" aria-checked="${face === k}" data-action="face" data-id="${k}">${label}</button>`;
@@ -257,7 +256,7 @@
       piece,
       cls: face === 'mapa' || x.clue ? 'com-mapa' : 'com-folha',
       buttons: `
-        ${hands.length > 1 ? `<div class="escolha" role="radiogroup" aria-label="Qual das dicas">${hands.map((y, k) => `<button class="opcao lado" role="radio" aria-checked="${y === x}" data-action="lookHand" data-n="${k}">${tokenOf(y)}<span>${k + 1}ª dica</span></button>`).join('')}</div>` : ''}
+        ${hands.length > 1 ? `<div class="escolha" role="radiogroup" aria-label="Qual das dicas">${hands.map((y, k) => `<button class="opcao" role="radio" aria-checked="${y === x}" data-action="lookHand" data-n="${k}">${tokenOf(y)}<span>${k + 1}ª dica</span></button>`).join('')}</div>` : ''}
         <div class="linha-dock">
           ${x.clue ? '' : `<div class="abas" role="radiogroup" aria-label="O que ver">${tab('mapa', 'No mapa')}${tab('folha', st.assist ? 'Dicas' : 'Anotar')}</div>`}
           ${face === 'folha' && !x.clue ? inverseSwitch(st) : ''}
@@ -266,12 +265,15 @@
     });
   }
 
-  const closeBtn = (st) => `<button class="btn ${st.acting ? 'btn-go' : 'btn-line'} fino" data-action="close">${st.acting ? 'É a sua vez' : 'Fechar'}</button>`;
+  const closeBtn = (st) => {
+    const call = needsMe(st);
+    return `<button class="btn ${call ? 'btn-go' : 'btn-line'} fino" data-action="close">${call ? 'É com você' : 'Fechar'}</button>`;
+  };
 
   function helpView(st) {
     const out = (clue) => (st.hint && M.about(clue, st.hint) ? 'out' : '');
     const [x] = st.hands;
-    const lead = S.cell ? h(F.clue(S.cell)) : st.hint ? h(F.hint(st.hint)) : 'A dica de cada pessoa é uma destas. Toque para ler.';
+    const lead = S.cell ? h(F.clue(S.cell)) : st.hint ? h(F.hint(st.hint)) : 'Pegadas: território do Curupira. Dentes: da Cuca. A dica de cada pessoa é uma destas.';
     return play(st, {
       text: { title: `<span class="legenda">${D.token(x.k, false, '')} não pode <i></i> ${D.token(x.k, true, '')} pode ser</span>`, lead },
       piece: sheet(st, out, 'cell'),
@@ -281,164 +283,211 @@
           ${st.playing && !st.hint ? '<button class="btn btn-line fino" data-action="hint">Pedir ajuda</button>' : ''}
           ${inverseSwitch(st)}
           ${closeBtn(st)}
-        </div>
-        ${hasMarks(st) ? '<button class="link" data-action="fixOn">Corrigir uma marca minha</button>' : ''}`,
+        </div>`,
     });
   }
 
-  // ---------------------------------------------------------------- a vez
+  // ---------------------------------------------------------------- escolher um lugar
 
-  const hasMarks = (st) => isLive(st) && mine(st).some((x) => x.yes.length + x.no.length);
-  const lens = (st, i) => `<div class="lupa-caixa" aria-hidden="true">${i === null || i === undefined ? D.whirl('lupa-vazia') : D.closeUp(st.map, i, { cubes: wholeMap(st) ? st.cubes : {}, discs: wholeMap(st) ? st.discs : {}, labels: st.hands.map((x) => h(x.label)), sel: i })}</div>`;
+  const lens = (st, i) => `<div class="lupa-caixa" aria-hidden="true">${i === null ? D.saci('lupa-vazia') : D.closeUp(st.map, i, { ...(wholeMap(st) ? { cubes: st.cubes, discs: st.discs } : markOnly(st, i)), labels: st.hands.map((x) => h(x.label)), sel: i })}</div>`;
+  /** Na lupa do celular sem mapa, as marcas do lugar tocado aparecem: é o que se veria chegando perto da tela da mesa. */
+  const markOnly = (st, i) => ({ cubes: isOut(st, i) ? { [i]: st.cubes[i] } : {}, discs: yesAt(st, i).length ? { [i]: st.discs[i] } : {} });
 
-  /** Quem joga com duas dicas escolhe com qual marca. */
-  function handPicker(st, hands, yes) {
+  /** Quem joga com duas dicas escolhe com qual marca. O desenho da dica só aparece com a dica aberta. */
+  function handPicker(st, hands, now, action = 'hand') {
     if (hands.length < 2) return '';
-    return `<div class="escolha" role="radiogroup" aria-label="Qual das suas marcas">${hands.map((x) => `
-      <button class="opcao lado" role="radio" aria-checked="${S.hand === x.k}" data-action="hand" data-n="${x.k}">${tokenOf(x, yes)}${D.clueIcon(x.clue, 'mini')}</button>`).join('')}</div>`;
+    return `<div class="escolha" role="radiogroup" aria-label="Qual das marcas">${hands.map((x) => `
+      <button class="opcao" role="radio" aria-checked="${now === x.k}" data-action="${action}" data-n="${x.k}">${tokenOf(x)}${S.clueOpen && x.clue ? D.clueIcon(x.clue, 'mini') : `<span>Dica ${h(x.label)}</span>`}</button>`).join('')}</div>`;
   }
 
-  /** Os botões de quem escolhe um lugar. */
+  /** Os botões de quem está com o mapa na mão. */
   function pickButtons(st) {
-    const free = S.sel !== null && !isOut(st, S.sel);
-    if (st.phase === 'turn') {
-      const target = (id) => {
-        const off = !canAsk(st, id) || (S.sel !== null && !silentAt(st, S.sel, id).length);
-        return `<button class="opcao" role="radio" aria-checked="${S.to === id && !off}" data-action="to" data-player="${h(id)}" ${off ? 'disabled' : ''}><span class="fichas">${handsOf(st, id).map((x) => tokenOf(x)).join('')}</span><span>${h(st.people[id])}</span></button>`;
-      };
-      const to = S.to && S.to !== 'saci' && (!canAsk(st, S.to) || (S.sel !== null && !silentAt(st, S.sel, S.to).length)) ? null : S.to;
-      const label = !free ? 'Escolha um lugar no mapa' : !to ? 'Perguntar ou procurar?' : to === 'saci' ? 'Procurar o Saci aqui' : `Perguntar para ${h(st.people[to])}`;
-      return `
-        <div class="vez-dock">${lens(st, S.sel)}
-          <div class="vez-botoes">
-            <div class="escolha" role="radiogroup" aria-label="O que fazer">${others(st).filter((id) => st.gone[id] !== 'left').map(target).join('')}
-              <button class="opcao saci" role="radio" aria-checked="${S.to === 'saci'}" data-action="to" data-player="saci">${D.cap('ficha')}<span>Procurar</span></button></div>
-            <button class="btn btn-go" data-action="go" ${free && to ? '' : 'disabled'}>${label}</button>
-          </div>
-        </div>`;
-    }
-    const extra = st.phase === 'extra';
-    const hands = extra ? st.hands.filter((x) => x.k === st.extra[0]) : mine(st);
-    const picker = handPicker(st, hands, extra);
-    const hand = hands.length > 1 ? S.hand : hands[0].k;
-    const ready = free && hand !== null;
-    const label = !free ? 'Escolha um lugar no mapa' : hand === null ? 'Com qual das suas dicas?' : extra ? `Marcar ${YES} aqui` : `Marcar ${NO} aqui`;
-    return `
-      <div class="vez-dock">${lens(st, S.sel)}
-        <div class="vez-botoes">
-          ${picker || `<p class="nota-dock">${tokenOf(hands[0], extra)} ${extra ? 'Redonda: pode ser.' : 'Quadrada: não pode.'}</p>`}
-          ${st.nowhere
-            ? '<button class="btn btn-go" data-action="nowhere">Não tem onde marcar: passar</button>'
-            : `<button class="btn btn-go" data-action="put" ${ready ? '' : 'disabled'}>${label}</button>`}
-        </div>
-      </div>`;
+    const i = S.sel;
+    const back = st.mode === 'tela' && !S.here ? '<button class="link" data-action="mapOff">Voltar</button>' : '';
+    const foot = `<div class="linha-dock links">${back}${links(st, { map: !back })}</div>`;
+    const wrap = (inner) => `<div class="vez-dock">${lens(st, i)}<div class="vez-botoes">${inner}</div></div>${foot}`;
+    if (st.phase === 'begin' && !st.owes[st.me]) return foot;
+    if (i === null) return wrap('<p class="nota-dock">Toque num lugar do mapa.</p>');
+    const there = mine(st).filter((x) => hasMark(x, i));
+    const fix = there.length ? `<button class="btn btn-line fino" data-action="fixHere">Corrigir a minha marca</button>` : '';
+    if (isOut(st, i)) return wrap(`<p class="nota-dock">Esse lugar já saiu.</p>${fix}`);
+    const free = mine(st).filter((x) => !hasMark(x, i));
+    const now = free.find((x) => x.k === S.hand) || free[0];
+    const mark = (yes) => `<button class="btn btn-line fino marcar" data-action="put" data-id="${yes ? 'sim' : 'nao'}">${tokenOf(now, yes)}<span>${yes ? 'Pode ser' : 'Não pode'}</span></button>`;
+    if (st.phase === 'begin') return wrap(`${handPicker(st, free, now && now.k)}${now ? `<button class="btn btn-go" data-action="put" data-id="nao">${tokenOf(now, false)}<span>Marcar ${NO}</span></button>` : fix}`);
+    return wrap(`
+      <div class="linha-dock"><button class="btn btn-go fino" data-action="point" data-id="ask">Perguntar</button><button class="btn btn-go fino" data-action="point" data-id="search">Procurar</button></div>
+      ${handPicker(st, free, now && now.k)}
+      ${now ? `<div class="linha-dock so-marcar"><span>ou só marcar</span>${mark(false)}${mark(true)}</div>` : fix}`);
   }
 
-  function answerButtons(st) {
-    const who = st.pawn.queue[0];
-    const open = silentAt(st, st.pawn.hex, who);
-    const no = (x) => `<button class="resposta nao" role="radio" aria-checked="${S.yes === false && S.hand === x.k}" data-action="say" data-id="nao" data-n="${x.k}">${tokenOf(x, false)}<span>Não pode${open.length > 1 ? `<small>${h(x.label)}</small>` : ''}</span></button>`;
-    return `
-      <div class="respostas" role="radiogroup" aria-label="A sua resposta">
-        ${open.map(no).join('')}
-        <button class="resposta sim" role="radio" aria-checked="${S.yes === true}" data-action="say" data-id="sim"><span class="fichas">${open.map((x) => tokenOf(x)).join('')}</span><span>Pode ser</span></button>
-      </div>
-      <button class="btn btn-go" data-action="answer" ${S.yes === null ? 'disabled' : ''}>${S.yes === null ? 'Responda para a mesa e marque' : S.yes ? `Confirmar: pode ser` : `Confirmar: não pode`}</button>`;
+  /** O que cabe fazer a qualquer hora, em letra pequena. */
+  function links(st, { map = true } = {}) {
+    const last = st.last && mine(st).some((x) => x.k === st.last.hand);
+    return [
+      st.spot && st.spot.kind === 'ask' && st.spot.state === 'open' && S.pass === st.at && st.answer.length ? '<button class="link" data-action="unpass">Responder a pergunta</button>' : '',
+      last ? '<button class="link" data-action="undo">Desfazer</button>' : '',
+      fixable(st).length ? '<button class="link" data-action="fixOn">Corrigir uma marca</button>' : '',
+      map && st.mode === 'tela' && st.playing ? `<button class="link" data-action="here">${S.here ? 'Fechar o mapa' : 'Mapa neste celular'}</button>` : '',
+    ].filter(Boolean).join('');
   }
 
-  const mapSwitch = (st) => (st.mode === 'tela' && st.playing ? `<button class="link" data-action="here">${S.here ? 'Fechar o mapa' : 'Ver o mapa neste celular'}</button>` : '');
-
-  function waitButtons(st) {
-    const links = [
-      st.phase === 'answer' && st.pawn.kind === 'ask' && st.pawn.by === st.me ? '<button class="link" data-action="takeBack">Perguntar outra coisa</button>' : '',
-      mapSwitch(st),
-      hasMarks(st) && st.phase !== 'answer' ? '<button class="link" data-action="fixOn">Marquei errado</button>' : '',
-    ].filter(Boolean);
-    return `<div class="linha-dock links">${links.join('') || '<span class="nota-dock">Preste atenção nas respostas.</span>'}</div>`;
+  function pickView(st) {
+    const whole = wholeMap(st);
+    const i = S.sel;
+    const free = i !== null;
+    const text = S.clueOpen ? clueText(st) : free ? { title: place(st, i), lead: saidOf(st, i) || 'Ninguém marcou nada aqui.' } : story(st);
+    return play(st, {
+      text,
+      piece: board(st, { pick: true, sel: i, ...(whole ? { spot: st.spot && st.spot.hex } : { plain: mine(st).map((x) => x.k) }) }),
+      cls: 'com-mapa',
+      buttons: pickButtons(st),
+    });
   }
 
-  /** A minha dica como uma carta na mão: fechada, até eu tocar. */
-  function clueCards(st) {
-    return `<div class="cartas n${mine(st).length}">${mine(st).map((x) => (S.clueOpen
+  /** A minha dica por extenso, no lugar da frase da vez. */
+  function clueText(st) {
+    const l = mine(st);
+    if (l.length > 1) return { title: l.map((x) => `<span class="linha">${tokenOf(x)} ${h(F.clue(x.clue))}</span>`).join(''), lead: '' };
+    return { title: h(F.clue(l[0].clue)), lead: h(F.detail(l[0].clue)) };
+  }
+
+  /** Sem mapa neste celular: a dica, como uma carta na mão, e o botão de escolher um lugar. */
+  function cardView(st) {
+    const cards = `<div class="cartas n${mine(st).length}">${mine(st).map((x) => (S.clueOpen
       ? `<button class="carta aberta" data-action="clue" aria-pressed="true" data-id="carta${x.k}">${D.clueIcon(x.clue, 'arte')}<b>${h(F.clue(x.clue))}</b><small>${h(F.detail(x.clue))}</small></button>`
-      : `<button class="carta fechada" data-action="clue" aria-pressed="false" data-id="carta${x.k}">${D.whirl('arte')}<b>Minha dica</b><small>Toque para ver</small></button>`)).join('')}</div>`;
+      : `<button class="carta fechada" data-action="clue" aria-pressed="false" data-id="carta${x.k}">${D.saci('arte')}<b>${mine(st).length > 1 ? `Dica ${h(x.label)}` : 'Minha dica'}</b><small>Toque para ver</small></button>`)).join('')}</div>`;
+    const wait = st.phase === 'begin' && !st.owes[st.me];
+    const debt = st.owed === st.me;
+    return play(st, {
+      text: story(st),
+      piece: cards,
+      cls: 'com-carta',
+      buttons: `
+        ${wait ? '' : `<button class="btn ${st.owes[st.me] || debt || !st.spot ? 'btn-go' : 'btn-line'}" data-action="mapOn">${st.owes[st.me] || debt ? 'Escolher onde marcar' : 'Apontar um lugar'}</button>`}
+        <div class="linha-dock links">${links(st) || '<span class="nota-dock">Preste atenção nas marcas dos outros.</span>'}</div>`,
+    });
   }
 
-  /** Corrigir: tocar na marca errada, e escolher outro lugar para a que saiu. */
+  // ---------------------------------------------------------------- o lugar apontado
+
+  /** Alguém apontou, e eu posso responder. O jogo não sabe de quem é a pergunta: quem não for, dispensa. */
+  function answerView(st, hands) {
+    const s = st.spot;
+    const list_ = hands.map((k) => st.hands[k]);
+    const now = list_.find((x) => x.k === S.hand) || list_[0];
+    const forOther = now.who !== st.me;
+    const self = s.by === st.me;
+    const verb = s.kind === 'ask' ? 'pergunta' : 'procura o Saci';
+    const text = forOther
+      ? { title: `Marquem por ${h(st.people[now.who])}`, lead: `Quem está na mesa decide junto. ${place(st, s.hex)}.` }
+      : { title: 'Pode ser aqui?', lead: self ? `Você procura o Saci: ${place(st, s.hex)}` : `<b>${nameOf(st, s.by)}</b> ${verb}: ${place(st, s.hex)}` };
+    const big = (yes) => `<button class="resposta ${yes ? 'sim' : 'nao'}" data-action="say" data-id="${yes ? 'sim' : 'nao'}">${tokenOf(now, yes)}<span>${yes ? 'Pode ser' : 'Não pode'}</span></button>`;
+    const buttons = S.yes === null
+      ? `<div class="respostas">${big(false)}${big(true)}</div>`
+      : `<div class="respostas certeza"><button class="btn btn-line" data-action="unsay">Voltar</button><button class="btn btn-go" data-action="answer">${tokenOf(now, S.yes)}<span>Marcar ${S.yes ? YES : NO}</span></button></div>`;
+    const foot = s.kind === 'ask' ? '<button class="link" data-action="pass">A pergunta não é para mim</button>' : `<span class="nota-dock">Diga em voz alta e marque.${s.waiting.length > hands.length ? ` ${missingOnes(st, s.waiting.filter((k) => st.hands[k].who !== st.me))} também.` : ''}</span>`;
+    return play(st, {
+      text,
+      ...spotPiece(st),
+      buttons: `${handPicker(st, list_, now.k)}${clueStrip(st, forOther ? [now] : list_.length > 1 ? [now] : mine(st))}${buttons}<div class="linha-dock links">${foot}${wideBtn()}</div>`,
+    });
+  }
+
+  /** O lugar apontado: de perto, para ver o que tem ali, ou no mapa todo, para contar os passos. */
+  const spotPiece = (st) => (S.wide ? { piece: board(st, { spot: st.spot.hex }), cls: 'com-mapa' } : { piece: windowOn(st, st.spot.hex, { spot: st.spot.hex }), cls: 'com-janela' });
+  const wideBtn = () => `<button class="link" data-action="wide">${S.wide ? 'Ver de perto' : 'Ver o mapa todo'}</button>`;
+
+  /** O lugar apontado, para quem já respondeu, para quem apontou e para a hora de abrir as dicas. */
+  function spotView(st) {
+    const s = st.spot;
+    const own_ = s.by === st.me;
+    const text = S.clueOpen ? clueText(st) : story(st);
+    const undo = s.state === 'open' && !s.said.length && (own_ || !s.by) ? '<button class="link" data-action="unpoint">Apontei o lugar errado</button>' : '';
+    return play(st, {
+      text,
+      ...spotPiece(st),
+      buttons: `
+        ${st.reveal ? '<button class="btn btn-go" data-action="reveal">Abrir as dicas</button>' : ''}
+        <div class="linha-dock links">${undo}${wideBtn()}${links(st, { map: false })}</div>`,
+    });
+  }
+
+  /** O que outra pessoa corrigiu. */
+  function peekView(st) {
+    const f = st.fixes.find((x) => x.n === S.peek);
+    return play(st, {
+      text: { title: `${nameOf(st, f.who)} corrigiu uma marca`, lead: fixText(st, f) },
+      piece: windowOn(st, f.hex, { fixed: [f.hex] }),
+      cls: 'com-janela',
+      buttons: '<button class="btn btn-go" data-action="fixOk">Entendi</button>',
+    });
+  }
+
+  // ---------------------------------------------------------------- corrigir uma marca
+
   function fixView(st) {
-    const hands = mine(st).filter((x) => x.yes.length + x.no.length);
+    const hands = fixable(st);
     const x = hands.find((y) => y.k === S.fix.hand) || hands[0];
     const { hex, to } = S.fix;
-    const was = hex !== null && x.yes.includes(hex);
-    const picker = hands.length > 1 && hex === null ? `<div class="escolha" role="radiogroup" aria-label="De qual dica">${hands.map((y) => `<button class="opcao lado" role="radio" aria-checked="${y === x}" data-action="fixHand" data-n="${y.k}">${tokenOf(y)}${D.clueIcon(y.clue, 'mini')}</button>`).join('')}</div>` : '';
+    if (hex === null) {
+      return play(st, {
+        text: { title: 'Qual marca você quer corrigir?', lead: 'Toque nela no mapa. Pode ser uma antiga.' },
+        piece: board(st, { only: x.k, pick: true }),
+        cls: 'com-mapa',
+        buttons: `${handPicker(st, hands, x.k, 'fixHand')}<button class="btn btn-line" data-action="fixOff">Desistir</button>`,
+      });
+    }
+    const was = x.yes.includes(hex);
+    const option = (id, inner) => `<button class="opcao larga" role="radio" aria-checked="${to === id}" data-action="fixTo" data-id="${id}">${inner}</button>`;
     return play(st, {
-      text: hex === null
-        ? { title: 'Qual marca está errada?', lead: `Toque nela. Ela troca de ${NO} para ${YES}, ou o contrário.` }
-        : { title: `Vira ${was ? NO : YES}: ${place(st, hex)}`, lead: to === null ? `Agora escolha outro lugar para um ${was ? YES : NO}.` : `${was ? YES : NO} vai para: ${place(st, to)}.` },
-      piece: board(st, hex === null ? { only: x.k, pick: true } : { sel: to, pawn: hex, pick: true }),
-      cls: 'com-mapa',
+      text: { title: place(st, hex), lead: `Está marcado ${was ? YES : NO}. O que muda?` },
+      piece: windowOn(st, hex, { sel: hex }),
+      cls: 'com-janela',
       buttons: `
-        ${picker}
-        <div class="linha-dock">
-          <button class="btn btn-line fino" data-action="fixOff">Desistir</button>
-          <button class="btn btn-go" data-action="fix" ${hex === null || to === null ? 'disabled' : ''}>Corrigir</button>
+        <div class="escolha" role="radiogroup" aria-label="O que muda">
+          ${st.phase === 'begin' ? '' : option('troca', `${tokenOf(x, !was)}<span>Vira ${was ? NO : YES}</span>`)}
+          ${option('tira', '<span>Tirar a marca</span>')}
         </div>
-        ${hex !== null && to === null ? '<button class="link" data-action="fixAlone">Não tenho outro lugar para marcar</button>' : ''}`,
+        <div class="linha-dock">
+          <button class="btn btn-line" data-action="fixOff">Desistir</button>
+          <button class="btn btn-go" data-action="fix" ${to ? '' : 'disabled'}>Corrigir</button>
+        </div>
+        <p class="nota-dock">Todo mundo vê o que mudou.</p>`,
     });
   }
+
+  // ---------------------------------------------------------------- qual das telas
 
   function matchView(st) {
     if (S.look === 'ajuda') return helpView(st);
     if (S.look && st.order.includes(S.look)) return personView(st);
-    if (S.fix) return fixView(st);
-    const whole = wholeMap(st);
-    const [clue] = mine(st);
-    const glow = S.clueOpen && mine(st).length === 1 ? M.cited(st.map, clue.clue) : null;
-    const text = S.clueOpen && !(answering(st) && st.proxy) && (whole || st.acting) ? clueSpeech(st) : picking(st) || answering(st) ? doing(st) : browse(st) || watching(st);
-    if (!st.playing) return play(st, { text: { title: watching(st).title, lead: 'Você chegou com a partida rolando. Entra na próxima.' }, piece: board(st, { pawn: st.pawn && st.pawn.hex }), cls: 'com-mapa', buttons: '<div class="linha-dock links"><span class="nota-dock">Acompanhe pelo mapa.</span></div>' });
-    if (picking(st)) {
-      return play(st, {
-        text,
-        piece: board(st, { pick: true, sel: S.sel, glow, ...(whole ? { last: st.last && st.last.i, pawn: st.phase === 'extra' ? st.pawn.hex : null } : { plain: st.mine }) }),
-        cls: 'com-mapa',
-        buttons: pickButtons(st),
-      });
-    }
-    if (answering(st)) {
-      return play(st, {
-        text,
-        piece: board(st, { pawn: st.pawn.hex, glow, ...(whole ? {} : { zoom: st.pawn.hex, span: [640, 560] }) }),
-        cls: 'com-mapa',
-        buttons: answerButtons(st),
-      });
-    }
-    return play(st, whole
-      ? { text, piece: board(st, { pick: true, sel: S.sel, glow, pawn: st.pawn && st.pawn.hex, last: st.pawn ? null : st.last && st.last.i }), cls: 'com-mapa', buttons: waitButtons(st) }
-      : { text, piece: clueCards(st), cls: 'com-carta', buttons: waitButtons(st) });
-  }
-
-  /** Esperando, com o mapa no celular: tocar num lugar conta o que já disseram dele. */
-  function browse(st) {
-    if (S.sel === null || !wholeMap(st)) return null;
-    const { title, lead } = doing({ ...st, phase: 'turn', acting: true });
-    return { title, lead: lead.startsWith('Já') ? lead : 'Ninguém marcou nada aqui.' };
+    if (!st.playing) return play(st, { text: { title: story(st).title, lead: 'Você chegou com a partida rolando. Entra na próxima.' }, piece: board(st, { spot: st.spot && st.spot.hex }), cls: 'com-mapa', buttons: '<div class="linha-dock links"><span class="nota-dock">Acompanhe pelo mapa.</span></div>' });
+    if (S.fix && fixable(st).length) return fixView(st);
+    if (S.peek && st.fixes.some((f) => f.n === S.peek)) return peekView(st);
+    const hands = toAnswer(st);
+    if (hands.length) return answerView(st, hands);
+    const s = st.spot;
+    if (s && !S.map && (s.state === 'all' || (s.state === 'open' && (s.kind === 'search' || s.by === st.me)))) return spotView(st);
+    if (S.map || wholeMap(st)) return pickView(st);
+    return cardView(st);
   }
 
   function noticeView(st) {
     if (!isLive(st)) return '';
-    if (st.stuck) return `<div class="banner"><span>Só ${st.gone[st.me] === '' ? 'você está' : 'uma pessoa está'} na partida agora.</span>${isHost(st) ? ' <button class="link" data-action="endNow">Encerrar</button>' : ''}</div>`;
-    if (st.missing && st.missing !== st.me && !st.proxy) {
-      const name = h(st.people[st.missing]);
-      return `<div class="banner"><span>${name} está sem sinal.</span> <button class="link" data-action="${st.phase === 'answer' ? 'open' : 'skip'}">${st.phase === 'answer' ? 'Abrir a dica' : 'Pular a vez'}</button></div>`;
-    }
-    if (st.mode === 'tela' && !st.hasScreen && !S.here && st.playing) return '<div class="banner"><span>A tela da mesa está desligada.</span> <button class="link" data-action="howScreen">Ligar</button></div>';
+    const banner = (text, ...buttons) => `<div class="banner"><span>${text}</span>${buttons.map(([a, label, more = '']) => ` <button class="link" data-action="${a}" ${more}>${label}</button>`).join('')}</div>`;
+    if (st.stuck) return banner(`Só ${st.gone[st.me] === '' ? 'você está' : 'uma pessoa está'} na partida agora.`, ...(isHost(st) ? [['endNow', 'Encerrar']] : []));
+    if (st.missing.length && st.playing) return banner(`${h(st.people[st.missing[0]])} está sem sinal.`, ['open', 'Abrir a dica', `data-player="${h(st.missing[0])}"`]);
+    const f = st.fixes.filter((x) => x.n > S.fixSeen && x.who !== st.me).at(-1);
+    if (f && !S.peek) return banner(`${h(st.people[f.who])} corrigiu uma marca.`, ['fixPeek', 'Ver', `data-n="${f.n}"`], ['fixOk', 'Ok']);
+    if (st.mode === 'tela' && !st.hasScreen && !S.here && st.playing) return banner('A tela da mesa está desligada.', ['howScreen', 'Ligar']);
     return '';
   }
 
   // ---------------------------------------------------------------- começo, espera e fim
 
   const MODE = {
-    tela: { name: 'Tela na mesa', desc: 'O mapa fica num tablet, na TV ou num celular a mais, no meio de todo mundo. No seu, só a sua dica.' },
+    tela: { name: 'Tela na mesa', desc: 'O mapa fica num tablet, na TV ou num celular a mais, no meio de todo mundo. No seu, a sua dica e as suas marcas.' },
     cada: { name: 'Cada um no seu', desc: 'O mapa inteiro aparece em todos os celulares.' },
   };
   const LEVEL = { normal: { name: 'Normal', desc: 'São 23 dicas possíveis.' }, avancado: { name: 'Avançado', desc: 'São 48 dicas: também vale o contrário de cada uma.' } };
@@ -455,16 +504,13 @@
     ${seg('Anotações', ASSIST, o.assist, `${prefix}Assist`, 'id')}
     ${seg('Nível', LEVEL, o.level, `${prefix}Level`, 'id')}`;
 
-  const HERO = () => {
-    const hex = (t, k) => `<g transform="translate(${k * 78} ${k % 2 ? 45 : 0})">${D.terrain(t).replace('<svg', '<svg x="-54" y="-48" width="108" height="96"')}</g>`;
-    return `<svg class="hero-arte" viewBox="-60 -72 432 172" aria-hidden="true">${['R', 'M', 'T', 'B', 'S'].map(hex).join('')}<g transform="translate(156 -16)">${D.whirl().replace('<svg', '<svg x="-46" y="-64" width="92" height="128"')}</g></svg>`;
-  };
+  const HERO = `<div class="hero-arte" aria-hidden="true">${['R', 'M', 'T', 'B', 'S'].map((t) => D.terrain(t, 'hero-lugar')).join('')}${D.landmark('i', 'a', 'hero-ipe')}${D.landmark('o', 'x', 'hero-oca')}${D.saci('hero-saci')}</div>`;
 
   function homeView() {
     return `
       <header class="hero">
         <h1 class="logo">Enigma <span>da mata</span></h1>
-        ${HERO()}
+        ${HERO}
         <p class="tagline">O Saci está num lugar do mapa, e cada pessoa sabe <b>uma coisa</b> sobre qual. Pergunte, repare nas respostas e ache primeiro.</p>
       </header>
       ${resumeBox()}
@@ -481,13 +527,13 @@
         <li>Cada pessoa recebe uma dica secreta, como “a até 2 passos de uma oca”. Todas as dicas juntas só servem para um lugar: é lá que o Saci está.</li>
         <li>Um passo é ir de um lugar para o vizinho. O lugar de onde se conta também vale.</li>
         <li>Para começar, cada um marca dois lugares em que o Saci não pode estar, segundo a própria dica.</li>
-        <li>Na sua vez, aponte um lugar e pergunte para alguém, em voz alta: “pode ser aqui?”. A pessoa olha a dica dela e marca: redonda, pode ser; quadrada, não pode.</li>
-        <li>Se a resposta for “não pode”, você também marca um lugar que a sua dica não deixa. Perguntar conta algo sobre você.</li>
-        <li>Achou que sabe? Em vez de perguntar, procure o Saci. Todo mundo responde em ordem. Se ninguém disser “não pode”, você achou.</li>
+        <li>A roda é com vocês. Na sua vez, aponte um lugar e pergunte para alguém, em voz alta: “pode ser aqui?”. A pessoa olha a dica dela e marca no próprio celular: redonda, pode ser; quadrada, não pode.</li>
+        <li>Se a resposta for “não pode”, você também marca um “não pode” seu, em outro lugar. Perguntar conta algo sobre você.</li>
+        <li>Achou que sabe? Em vez de perguntar, procure o Saci. Se já tinha marca sua ali, marque antes outro “pode ser” em outro lugar. Os outros respondem na ordem da roda, até alguém dizer que não pode. Se ninguém disser, abram as dicas.</li>
         <li>Lugar com uma quadrada já saiu: ninguém pergunta nem procura mais ali.</li>
-        <li>Ninguém confere as marcas durante a partida. Errar é risco do jogo, e no fim as dicas se abrem.</li>
+        <li>Ninguém confere as marcas durante a partida: errar é risco do jogo. Percebeu um erro seu? Corrija, e a mesa fica sabendo.</li>
       </ol>
-      <p class="nota">Com 2 pessoas, cada uma joga com duas dicas. Uma vez por partida, a mesa pode pedir uma ajuda: uma coisa que nenhuma dica diz.</p>
+      <p class="nota">Com 2 pessoas, cada uma joga com duas dicas, e a pergunta é sobre uma delas. Uma vez por partida, a mesa pode pedir uma ajuda: uma coisa que nenhuma dica diz.</p>
     </details>`;
 
   /** Como ligar a tela do meio da mesa, para quem está com o celular na mão. */
@@ -514,7 +560,7 @@
   }
 
   function lobbyView(st) {
-    const now = `<p class="mode-line"><b>${MODE[st.mode].name}.</b> ${MODE[st.mode].desc}</p><p class="mode-line"><b>${ASSIST[st.assist].name}.</b> ${ASSIST[st.assist].desc}</p><p class="mode-line"><b>${LEVEL[st.level].name}.</b> ${LEVEL[st.level].desc}</p>`;
+    const now = [MODE[st.mode], ASSIST[st.assist], LEVEL[st.level]].map((o) => `<p class="mode-line"><b>${o.name}.</b> ${o.desc}</p>`).join('');
     return `
       <section class="stage">
         <h2>Chame a turma</h2>
@@ -544,12 +590,12 @@
   function clueList(st, tag = 'button') {
     return `<ul class="dicas-fim">${st.hands.map((x) => {
       const wrong = st.result.wrong.filter((w) => w.hand === x.k);
-      const body = `${tokenOf(x)}${D.clueIcon(x.clue)}<span class="quem"><b>${nameOf(st, x.who)}</b>${h(F.clue(x.clue))}${wrong.length ? `<em>${plural(wrong.length, 'marca não batia', 'marcas não batiam')} com a dica</em>` : ''}</span>`;
+      const body = `${tokenOf(x)}${D.clueIcon(x.clue)}<span class="quem"><b>${nameOf(st, x.who)}</b>${h(F.clue(x.clue))}${wrong.length ? `<em>${plural(wrong.length, 'marca não batia', 'marcas não batiam')}</em>` : ''}</span>`;
       return `<li>${tag === 'button' ? `<button class="dica-fim" data-action="endHand" data-n="${x.k}" aria-pressed="${S.endHand === x.k}">${body}</button>` : `<div class="dica-fim">${body}</div>`}</li>`;
     }).join('')}</ul>`;
   }
   const endBoard = (st, hand = null) => board(st, {
-    only: hand, found: st.target, pawn: st.result.why === 'engano' ? st.result.hex : null,
+    only: hand, found: st.target, spot: st.result.why === 'engano' ? st.result.hex : null,
     wrong: st.result.wrong.filter((w) => hand === null || w.hand === hand).map((w) => w.i),
   });
 
@@ -561,10 +607,10 @@
         <h2>${title}</h2>
         <p class="lead">${lead}</p>
         <div class="mapa-fim">${endBoard(st, S.endHand)}</div>
-        ${wrong ? `<p class="nota">${plural(wrong, 'marca', 'marcas')} em amarelo no mapa não ${wrong === 1 ? 'batia' : 'batiam'} com a dica de quem marcou.</p>` : ''}
+        ${wrong ? `<p class="nota">${plural(wrong, 'marca', 'marcas')} em laranja no mapa não ${wrong === 1 ? 'batia' : 'batiam'} com a dica de quem marcou.</p>` : ''}
         <p class="section-title">As dicas de todo mundo</p>
         ${clueList(st)}
-        <p class="nota">Toque numa dica para ver só as marcas dessa pessoa.</p>
+        <p class="nota">Toque numa dica para ver só as marcas dela.</p>
         ${Object.keys(st.wins).length ? `<p class="section-title">Placar da sala</p>${peopleList({ ...st, players: [...st.players].sort((a, b) => (st.wins[b.id] || 0) - (st.wins[a.id] || 0)) })}` : ''}
         <div class="bloco">${trocaBtn('btn btn-line cheio')}</div>
       </section>
@@ -582,18 +628,21 @@
   /*
    * Todo mundo olha para ela, de longe e de todos os lados, e ninguém é dono dela: só mostra o que a mesa inteira pode
    * ver. Em pé (TV, computador), o mapa fica de um lado e o texto do outro. Deitada na mesa, o texto vai para as duas
-   * pontas, cada uma virada para quem está sentado ali. Tocar no mapa aponta o lugar, pela pessoa da vez.
+   * pontas, cada uma virada para quem está sentado ali. Tocar num lugar mostra dois botões, perguntar e procurar: nada
+   * vai para a partida só com o toque, porque muita mão encosta nela. Marcar é sempre no celular de cada um.
    */
-  const tools = () => `
-    <div class="tm-botoes">
-      <button class="btn btn-line fino" data-action="flat">${S.flat ? 'Pôr em pé' : 'Pôr deitada'}</button>
+  const menu = () => `
+    <details class="tm-menu"><summary aria-label="Opções desta tela">⋯</summary>
+      <div><button class="btn btn-line fino" data-action="flat">${S.flat ? 'Pôr em pé' : 'Pôr deitada'}</button>
       ${document.fullscreenEnabled ? '<button class="btn btn-line fino" data-action="tableFull">Tela cheia</button>' : ''}
-      <button class="btn btn-line fino" data-action="tableOff">Desligar</button>
-    </div>`;
+      <button class="btn btn-line fino" data-action="tableOff">Desligar</button></div>
+    </details>`;
+
+  const scenery = () => `<div class="tm-cena" aria-hidden="true">${D.wind('vento-canto a')}${D.wind('vento-canto b')}${D.fireflies([[5, 11], [11, 84], [93, 16], [96, 85], [3, 51], [97, 51], [28, 3], [64, 97]])}</div>`;
 
   function tableLobby(st) {
     return `
-      <div class="tm tm-espera">
+      <div class="tm tm-espera">${scenery()}
         <div class="tm-convite">
           <h1 class="logo">Enigma <span>da mata</span></h1>
           ${qr(inviteUrl(st.code))}
@@ -605,44 +654,58 @@
           ${peopleList(st)}
           <p>${st.players.length ? `${h(st.people[st.hostId])} começa a partida pelo celular.` : 'Quem entrar primeiro organiza a sala.'}</p>
           <p class="mode-line"><b>${ASSIST[st.assist].name}, nível ${LEVEL[st.level].name.toLowerCase()}.</b>${st.mode === 'cada' ? ' O mapa também aparece nos celulares.' : ''}</p>
-          ${tools()}
         </div>
+        ${menu()}
       </div>`;
   }
 
-  const legend = (st) => `<ul class="tm-roda">${st.order.map((id) => `<li class="${st.actor === id ? 'vez' : ''}${st.gone[id] ? ' fora' : ''}">${handsOf(st, id).map((x) => tokenOf(x)).join('')}<span>${h(st.people[id])}</span></li>`).join('')}</ul>`;
+  const legend = (st) => `<ul class="tm-roda">${st.order.map((id) => `<li class="${st.gone[id] ? 'fora' : ''}">${handsOf(st, id).map((x) => tokenOf(x)).join('')}<span>${h(st.people[id])}</span></li>`).join('')}</ul>`;
+
+  /** O texto da tela da mesa: o momento da partida, ou o lugar que acabaram de tocar nela. */
+  function tableText(st) {
+    if (S.sel === null) return { ...story(st, true), buttons: '' };
+    const close = '<button class="btn btn-line fino" data-action="unselect" aria-label="Fechar">✕</button>';
+    if (S.who) return { title: 'Quem procura?', lead: '', buttons: `${st.order.filter((id) => !st.gone[id]).map((id) => `<button class="btn btn-go fino" data-action="tableSearch" data-player="${h(id)}">${h(st.people[id])}</button>`).join('')}${close}` };
+    const out = isOut(st, S.sel);
+    return { title: place(st, S.sel), lead: out ? 'Esse lugar já saiu.' : '', buttons: `${out ? '' : '<button class="btn btn-go fino" data-action="tableAsk">Perguntar</button><button class="btn btn-go fino" data-action="tableWho">Procurar</button>'}${close}` };
+  }
 
   function tableMatch(st) {
-    const { title, lead } = watching(st);
-    const map = `<div class="tm-mapa">${board(st, { pick: PICK.includes(st.phase), sel: st.point, pawn: st.pawn && st.pawn.hex, last: st.pawn ? null : st.last && st.last.i })}</div>`;
-    const missing = st.missing ? `<p class="tm-aviso">${h(st.people[st.missing])} está sem sinal. Alguém pode seguir pelo celular.</p>` : '';
-    const hint = st.hint ? `<p class="tm-ajuda">${h(F.hint(st.hint))}</p>` : '';
-    const open = st.hands.filter((x) => x.open).map((x) => `<p class="tm-ajuda">Dica de ${h(st.people[x.who])}: ${h(F.clue(x.clue))}</p>`).join('');
-    const key = `<p class="legenda">${D.token(st.hands[0].k, false, '')} não pode <i></i> ${D.token(st.hands[0].k, true, '')} pode ser</p>`;
+    const { title, lead, buttons } = tableText(st);
+    const f = st.fixes.at(-1);
+    const fresh = f && f.at === st.at ? f : null; // some quando apontarem o próximo lugar
+    const map = `<div class="tm-mapa">${board(st, { pick: st.phase === 'play', sel: S.sel, spot: st.spot && st.spot.hex, fixed: fresh ? [fresh.hex] : [] })}</div>`;
+    const more = S.sel !== null ? '' : [ // com botões na tela, só eles
+      fresh ? `${h(st.people[fresh.who])} corrigiu: ${fixText(st, fresh)}` : '',
+      st.missing.length ? `${h(st.people[st.missing[0]])} está sem sinal. Dá para abrir a dica pelo celular.` : '',
+      st.hint ? h(F.hint(st.hint)) : '',
+      ...st.hands.filter((x) => x.open).map((x) => `Dica de ${h(st.people[x.who])}: ${h(F.clue(x.clue))}`),
+    ].filter(Boolean).map((t) => `<p class="tm-mais">${t}</p>`).join('');
+    const text = `<div class="tm-texto"><h2>${title}</h2>${lead ? `<p>${lead}</p>` : ''}</div>${buttons ? `<div class="tm-acao">${buttons}</div>` : ''}`;
     if (S.flat) {
-      const strip = (cls, more = '') => `<aside class="tm-faixa ${cls}"><div class="tm-dentro"><div class="tm-topo"><div class="tm-texto"><h2>${title}</h2><p>${lead}</p>${missing}${hint}${open}</div>${more}</div>${legend(st)}</div></aside>`;
-      return `<div class="tm deitada">${strip('a')}${map}${strip('b', tools())}</div>`;
+      const strip = (cls) => `<aside class="tm-faixa ${cls}"><div class="tm-dentro">${text}${more}</div></aside>`;
+      return `<div class="tm deitada">${scenery()}${strip('a')}${map}${strip('b')}${D.saci('tm-saci')}${menu()}</div>`;
     }
     return `
-      <div class="tm parede">${map}
-        <aside class="tm-lado"><div class="tm-texto"><h2>${title}</h2><p>${lead}</p></div>${missing}${legend(st)}${key}${hint}${open}
-          <p class="tm-sala">Sala <b>${h(st.code)}</b></p>${tools()}</aside>
+      <div class="tm parede">${scenery()}${map}
+        <aside class="tm-lado">${text}${more}${legend(st)}
+          <p class="tm-sala">Sala <b>${h(st.code)}</b></p>${D.saci('tm-saci')}</aside>${menu()}
       </div>`;
   }
 
   function tableEnd(st) {
     const { title, lead } = verdict(st);
     return `
-      <div class="tm parede fim"><div class="tm-mapa">${endBoard(st)}</div>
+      <div class="tm parede fim">${scenery()}<div class="tm-mapa">${endBoard(st)}</div>
         <aside class="tm-lado"><div class="tm-texto"><h2>${title}</h2><p>${lead}</p></div>${clueList(st, 'div')}
-          ${st.result.wrong.length ? '<p class="tm-ajuda">Em amarelo, as marcas que não batiam com a dica.</p>' : ''}${tools()}</aside>
+          ${st.result.wrong.length ? '<p class="tm-mais">Em laranja, as marcas que não batiam com a dica.</p>' : ''}</aside>${menu()}
       </div>`;
   }
 
   function tableView(st) {
     if (st.wentTo && st.wentTo.game) {
-      return `<div class="tm tm-espera"><div class="tm-convite"><h1 class="logo">Enigma <span>da mata</span></h1><h2>A mesa foi para outro jogo</h2><p>Quando voltarem, abram uma sala nova por aqui.</p>
-        <button class="btn btn-go" data-action="tableNew">Abrir uma sala nova</button>${tools()}</div></div>`;
+      return `<div class="tm tm-espera">${scenery()}<div class="tm-convite"><h1 class="logo">Enigma <span>da mata</span></h1><h2>A mesa foi para outro jogo</h2><p>Quando voltarem, abram uma sala nova por aqui.</p>
+        <button class="btn btn-go" data-action="tableNew">Abrir uma sala nova</button></div>${menu()}</div>`;
     }
     if (st.phase === 'lobby') return tableLobby(st);
     if (st.phase === 'end') return tableEnd(st);
@@ -651,36 +714,33 @@
 
   // ---------------------------------------------------------------- redesenho
 
-  /** A partida andou, ou chegou uma novidade: some o que era do momento de antes. */
-  function before(st, moved) {
-    if (S.table) return;
+  /** Chegou uma novidade: some o que era do momento de antes. */
+  function before(st) {
     if (S.game !== st.games || !isLive(st)) {
       const { endHand, hintSeen } = S;
       const same = S.game === st.games;
-      Object.assign(S, own(), { game: st.games }, same && { endHand, hintSeen });
+      Object.assign(S, own(), { game: st.games, at: st.at, fixSeen: st.fixed }, same && { endHand, hintSeen });
     }
-    if (moved) {
-      if (S.acted) Object.assign(S, { sel: null, to: null }); // a jogada foi feita. Quem só esperava guarda o lugar que estava olhando
-      Object.assign(S, { yes: null, hand: null, fix: null });
-    }
-    S.acted = st.acting;
     if (!isLive(st)) return;
-    if (S.sel !== null && isOut(st, S.sel) && picking(st)) S.sel = null;
-    // apontaram na tela da mesa: o lugar chega escolhido no celular de quem está na vez
-    const seen = `${st.step}:${st.point}`;
-    if (st.point !== null && st.acting && seen !== S.pointSeen) S.sel = st.point;
-    S.pointSeen = seen;
-    // com duas pessoas, só tem uma para perguntar
-    const free = others(st).filter((id) => canAsk(st, id));
-    if (st.phase === 'turn' && S.to === null && free.length === 1 && st.order.length === 2) S.to = free[0];
+    if (S.at !== st.at) { // apontaram outro lugar: os botões mudam embaixo do dedo
+      Object.assign(S, { at: st.at, yes: null, hand: null, peek: null, wide: false, ...(S.table && { sel: null, who: false }) });
+      rest();
+    }
+    if (S.yes !== null && !toAnswer(st).length) S.yes = null;
+    if (S.fix && S.fix.hex !== null && !fixable(st).some((x) => x.k === S.fix.hand && hasMark(x, S.fix.hex))) S.fix = null;
   }
 
-  function after(st) {
+  function after(st, { moved }) {
+    D.plant();
     if (S.table || !isLive(st)) return;
     if (st.hint && S.hintSeen !== st.hint) {
       if (S.watching) toast(F.hint(st.hint));
       S.hintSeen = st.hint;
     }
+    // o /base.js vibra quando a partida muda de fase; aqui, quando apontam outro lugar e é com esta pessoa
+    const now = needsMe(st) ? `${st.phase}:${st.at}:${st.reveal}` : '';
+    if (now && now !== S.rang && !moved) buzz(35);
+    if (now) S.rang = now;
   }
 
   // ---------------------------------------------------------------- toques
@@ -688,6 +748,9 @@
   /** Mexe só neste celular e redesenha. */
   const local = (change) => { Object.assign(S, change); render(); };
   const keep = (change) => { Object.assign(S.create, change); write('opcoes', S.create); render(); };
+  /** Depois de agir, o celular volta para o começo: a dica na mão ou o mapa, sem lugar escolhido. */
+  const done = () => local({ sel: null, hand: null, yes: null, map: false, clueOpen: false });
+  const myHand = (st, free) => (free.find((x) => x.k === S.hand) || free[0] || {}).k;
 
   const actions = {
     createMode: (el) => keep({ mode: el.dataset.mode }),
@@ -698,6 +761,7 @@
     setLevel: (el) => act('setLevel', { level: el.dataset.id }),
 
     clue: () => local({ clueOpen: !S.clueOpen, look: null }),
+    wide: () => local({ wide: !S.wide }),
     look: (el) => local({ look: S.look === el.dataset.player ? null : el.dataset.player, cell: null, lookHand: 0 }),
     help: () => local({ look: S.look === 'ajuda' ? null : 'ajuda', cell: null }),
     close: () => local({ look: null, cell: null }),
@@ -712,68 +776,92 @@
       writeNote(st, x.k, clue, { undefined: 'x', x: 'v' }[notes(st, x.k)[clue]]);
       local({ cell: clue });
     },
-    here: () => local({ here: !S.here }),
+    here: () => local({ here: !S.here, map: false, sel: null }),
     howScreen(el, st) {
       ask(`No tablet ou na TV, abra o jogo, toque em “Usar este aparelho como tela da mesa” e digite ${st.code}. Ou veja o mapa neste celular mesmo.`, 'Ver neste celular', { anyPhase: true }).then((yes) => { if (yes) local({ here: true }); });
     },
 
+    mapOn: () => local({ map: true, sel: null, clueOpen: false }),
+    mapOff: () => local({ map: false, sel: null }),
     hex(el, st) {
       const i = Number(el.dataset.i);
-      if (S.table) {
-        if (st.turn && !st.gone[st.turn] && !isOut(st, i)) actFor(st.turn, 'point', { hex: i });
-        return;
-      }
       if (S.fix) return fixHex(st, i);
-      if (picking(st) && isOut(st, i)) return toast('Esse lugar já saiu.');
-      local({ sel: S.sel === i ? null : i });
-      if (st.acting && st.point !== null && S.sel !== null) act('point', { hex: S.sel }, { quiet: true }); // a tela da mesa acompanha
+      return local({ sel: S.sel === i ? null : i, who: false, clueOpen: false });
     },
-    to: (el) => local({ to: el.dataset.player }),
     hand: (el) => local({ hand: Number(el.dataset.n) }),
-    go() {
-      if (S.to === 'saci') act('search', { hex: S.sel });
-      else act('ask', { hex: S.sel, to: S.to });
+    point(el, st) {
+      if (act('point', { hex: S.sel, kind: el.dataset.id, at: st.at })) done();
     },
-    put: () => act('place', { hex: S.sel, ...(S.hand !== null && { hand: S.hand }) }),
-    say: (el) => local({ yes: el.dataset.id === 'sim', hand: el.dataset.id === 'sim' ? null : Number(el.dataset.n) }),
-    answer: () => act('answer', S.yes ? { yes: true } : { yes: false, hand: S.hand }),
+    unpoint(el, st) { act('unpoint', { at: st.at }); },
+    put(el, st) {
+      const i = S.sel;
+      const free = mine(st).filter((x) => !hasMark(x, i));
+      if (act('mark', { hex: i, hand: myHand(st, free), yes: el.dataset.id === 'sim' })) {
+        // no começo, o mapa fica aberto até a pessoa pôr as duas
+        if (S.state.phase === 'begin' && S.state.owes[S.state.me]) local({ sel: null, hand: null });
+        else done();
+      }
+    },
+    say: (el) => local({ yes: el.dataset.id === 'sim' }),
+    unsay: () => local({ yes: null }),
+    answer(el, st) {
+      const hands = toAnswer(st).map((k) => st.hands[k]);
+      if (act('mark', { hex: st.spot.hex, hand: myHand(st, hands), yes: S.yes })) local({ yes: null, hand: null, clueOpen: false });
+    },
+    pass: (el, st) => local({ pass: st.at, yes: null }),
+    unpass: () => local({ pass: -1 }),
+    reveal: () => act('reveal'),
+    async undo(el, st) {
+      const { i, hand } = st.last;
+      if (await ask(`Tirar a última marca (${place(st, i)})? Todo mundo vê.`, 'Tirar')) act('fix', { hex: i, hand, to: null });
+    },
 
-    fixOn: (el, st) => local({ fix: { hand: mine(st)[0].k, hex: null, to: null }, look: null, sel: null, clueOpen: false }),
-    fixHand: (el) => local({ fix: { ...S.fix, hand: Number(el.dataset.n) } }),
-    fixOff: () => local({ fix: null }),
-    fix: () => sendFix(S.fix.to),
-    async fixAlone() {
-      if (await ask('Trocar a marca sem pôr outra? Só quando a sua dica não deixa marcar em mais nenhum lugar.', 'Trocar')) sendFix(null);
+    fixOn: (el, st) => local({ fix: { hand: fixable(st)[0].k, hex: null, to: null }, look: null, sel: null, clueOpen: false }),
+    fixHere(el, st) {
+      const x = mine(st).find((y) => hasMark(y, S.sel));
+      local({ fix: { hand: x.k, hex: S.sel, to: st.phase === 'begin' ? 'tira' : null }, clueOpen: false });
     },
+    fixHand: (el) => local({ fix: { ...S.fix, hand: Number(el.dataset.n) } }),
+    fixTo: (el) => local({ fix: { ...S.fix, to: el.dataset.id } }),
+    fixOff: () => local({ fix: null }),
+    fix(el, st) {
+      const { hand, hex, to } = S.fix;
+      const was = st.hands[hand].yes.includes(hex);
+      if (act('fix', { hand, hex, to: to === 'tira' ? null : !was })) { S.fix = null; done(); }
+    },
+    fixPeek: (el) => local({ peek: Number(el.dataset.n), look: null }),
+    fixOk: (el, st) => local({ peek: null, fixSeen: st.fixed }),
 
     async hint() {
       if (await ask('A mesa inteira concorda em pedir ajuda? O jogo conta uma coisa que nenhuma dica diz. Só dá uma vez por partida.', 'Pedir ajuda')) act('hint');
     },
     async open(el, st) {
-      if (await ask(`Abrir a dica de ${st.people[st.missing]}? Todo mundo vai ver, e vocês marcam por essa pessoa até ela voltar.`, 'Abrir a dica')) act('open');
-    },
-    async skip(el, st) {
-      if (await ask(`Pular a vez de ${st.people[st.missing]}?`, 'Pular')) act('skip');
+      const id = el.dataset.player;
+      if (await ask(`Abrir a dica de ${st.people[id]}? Todo mundo vai ver, e vocês marcam por essa pessoa até ela voltar.`, 'Abrir a dica')) act('open', { player: id });
     },
     endNow: endMatch,
     endHand: (el) => local({ endHand: S.endHand === Number(el.dataset.n) ? null : Number(el.dataset.n) }),
+
+    // só na tela da mesa
     flat() { write('tela', !S.flat); local({ flat: !S.flat }); },
+    unselect: () => local({ sel: null, who: false }),
+    tableWho: () => local({ who: true }),
+    tableSearch(el, st) { actFor(el.dataset.player, 'point', { hex: S.sel, kind: 'search', at: st.at, table: true }); },
+    tableAsk(el, st) { actFor(st.order.find((id) => !st.gone[id]), 'point', { hex: S.sel, kind: 'ask', at: st.at, table: true }); },
   };
 
   function fixHex(st, i) {
-    const f = S.fix;
-    const x = mine(st).find((y) => y.k === f.hand && (y.yes.includes(i) || y.no.includes(i)));
-    if (f.hex === null) return x ? local({ fix: { ...f, hex: i } }) : toast('Toque numa marca sua.');
-    if (i === f.hex) return local({ fix: { ...f, hex: null, to: null } });
-    if (isOut(st, i)) return toast('Esse lugar já saiu.');
-    if (x) return toast('Já tem uma marca sua aí.');
-    return local({ fix: { ...f, to: i } });
+    const x = fixable(st).find((y) => y.k === S.fix.hand) || fixable(st)[0];
+    if (!hasMark(x, i)) return toast('Toque numa marca sua.');
+    return local({ fix: { hand: x.k, hex: i, to: st.phase === 'begin' ? 'tira' : null } });
   }
-  function sendFix(to) {
-    const { hand, hex } = S.fix || {};
-    if (hex === undefined || hex === null) return;
-    if (act('fix', { hand, hex, to })) local({ fix: null });
-  }
+
+  // Ninguém escolheu nada: o lugar tocado na tela da mesa se solta sozinho, porque muita mão encosta nela.
+  let release = null;
+  document.addEventListener('click', () => {
+    clearTimeout(release);
+    if (S.table) release = setTimeout(() => { if (S.sel !== null) local({ sel: null, who: false }); }, 20000);
+  });
 
   // No teclado, as setas andam pelo mapa e o Enter escolhe.
   document.addEventListener('keydown', (e) => {
@@ -787,6 +875,10 @@
     else if (to >= 0 && to < M.SIZE) document.querySelector(`#app .lugar[data-i="${to}"]`).focus();
     e.preventDefault();
   });
+
+  // As peças dos desenhos e a mata do fundo entram uma vez só na página.
+  document.body.insertAdjacentHTML('afterbegin', D.defs());
+  document.documentElement.style.setProperty('--copas', `url("data:image/svg+xml,${encodeURIComponent(D.canopy())}")`);
 
   start();
 })();

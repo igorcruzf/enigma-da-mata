@@ -179,11 +179,12 @@
           hands: [], // { who, clue, open }: open = a mesa inteira vê esta dica
           ...nothing(),
           // marks   lugar -> { mão: true (pode ser) ou false (não pode) }
-          // spot    { hex, kind: 'ask' | 'search', by, said, auto }: o lugar apontado. `said`, as mãos que marcaram
-          //         depois de apontarem; `auto`, as redondas de quem procura, postas ao apontar
+          // spot    { hex, kind: 'ask' | 'search', by, said, auto, paid }: o lugar apontado. `said`, as mãos que
+          //         marcaram depois de apontarem; `auto`, as redondas de quem procura, postas ao apontar; `paid`, quem
+          //         apontou já pôs um "não pode" em outro lugar
           // at      quantas vezes já apontaram nesta partida
           // last    a última marca: { i, hand, yes }
-          // fixes   as últimas correções: { n, who, hex, hand, was, now }; `fixed` é quantas já houve
+          // fixes   as últimas correções: { n, at, who, hex, hand, was, now }; `fixed` é quantas já houve
           // hint    a ajuda que a mesa pediu
         };
       },
@@ -272,7 +273,7 @@
             // na tela da mesa ninguém marca: quem pergunta não precisa dizer quem é, e quem procura marca no celular
             const auto = search && !d.table ? handsOf(st, pid).filter((k) => markOf(st, i, k) === undefined) : [];
             for (const k of auto) put(st, i, k, true);
-            st.spot = { hex: i, kind: search ? 'search' : 'ask', by: d.table && !search ? null : pid, said: [], auto };
+            st.spot = { hex: i, kind: search ? 'search' : 'ask', by: d.table && !search ? null : pid, said: [], auto, paid: false };
             st.at += 1;
             return;
           }
@@ -302,6 +303,7 @@
             }
             put(st, i, k, d.yes);
             if (st.spot && st.spot.hex === i) st.spot.said.push(k);
+            else if (st.spot && !d.yes && st.hands[k].who === st.spot.by) st.spot.paid = true;
             return maybeBegin(st, roster);
           }
           case 'fix': { // percebeu que marcou errado: troca ou tira uma marca sua, por mais antiga que seja
@@ -318,7 +320,7 @@
               if (st.spot && st.spot.hex === i) st.spot.said = st.spot.said.filter((x) => x !== k);
             } else put(st, i, k, d.to);
             st.fixed += 1;
-            st.fixes = [...st.fixes, { n: st.fixed, who: st.hands[k].who, hex: i, hand: k, was, now: d.to }].slice(-5);
+            st.fixes = [...st.fixes, { n: st.fixed, at: st.at, who: st.hands[k].who, hex: i, hand: k, was, now: d.to }].slice(-5);
             return;
           }
           case 'reveal': { // todo mundo disse que pode ser aqui: abrem-se as dicas. É o fim, no lugar certo ou não
@@ -418,6 +420,8 @@
       // as marcas que eu ainda posso pôr no lugar apontado: as minhas, e as de quem sumiu com a dica aberta
       answer: silent.filter((k) => st.hands[k].who === me),
       proxy: spot && spot.kind === 'search' ? silent.filter((k) => st.hands[k].who !== me && mayUse(st, roster, k, me)) : [],
+      // quem ouviu "não pode" e ainda não pôs o seu: a tela só lembra
+      owed: spot && spot.state === 'no' && spot.by && !spot.paid ? spot.by : null,
       reveal: !!spot && spot.state === 'all' && playing && (spot.by === me || !isHere(roster, spot.by)),
       // procura parada porque alguém sumiu com a dica fechada
       missing: spot && spot.kind === 'search' && spot.state === 'open'

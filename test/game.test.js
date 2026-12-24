@@ -1,81 +1,7 @@
-// Enigma da mata: regras pelo log de eventos da biblioteca de salas (sem rede).
+// Enigma da mata: as regras, uma a uma.
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const Salas = require('../vendor/salas.js');
-const M = require('../mapa.js');
-const E = require('../game.js');
-
-const GAME = E.definition();
-const NAMES = ['Ana', 'Bia', 'Caio', 'Duda', 'Edu', 'Fe'];
-const ALL = [...Array(M.SIZE).keys()];
-
-/** Sorteio repetível, para as partidas ao acaso darem sempre o mesmo. */
-function dice(seed) {
-  let a = seed >>> 0;
-  return (n) => {
-    a = (a + 0x6d2b79f5) | 0;
-    let t = Math.imul(a ^ (a >>> 15), 1 | a);
-    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
-    return Math.floor((((t ^ (t >>> 14)) >>> 0) / 4294967296) * n);
-  };
-}
-
-/** Uma mesa de mentira: cada ação entra no log e as regras respondem como na sala de verdade. */
-function table(names, seed = '', options = {}) {
-  const events = [];
-  let ts = 0;
-  let seq = 0;
-  const push = (type, by, data) => {
-    const ev = { id: `ev${seed}${String(++seq).padStart(5, '0')}`, ts: ++ts, by, type, data };
-    const d = Salas.derive(GAME, [...events, ev]);
-    if (d.rejected.has(ev.id)) throw new Error(d.rejected.get(ev.id));
-    events.push(ev);
-    t.d = d;
-    return d;
-  };
-  const ids = names.map((x) => x.toLowerCase());
-  const t = {
-    ids,
-    d: null,
-    events,
-    act: (by, type, data = {}) => push(type, by, type.startsWith('$') ? data : { step: t.st.step, at: t.st.at, ...data }),
-    get st() { return t.d.state; },
-    view: (pid) => E.viewFor(t.st, pid, t.d.roster, () => true),
-    hands: (id) => E.handsOf(t.st, id),
-    here: (id) => t.d.roster.isPresent(id),
-    ok: (k, i) => M.fits(t.st.map, t.st.hands[k].clue, i),
-    out: (i) => E.isOut(t.st, i),
-    mark: (i, k) => E.markOf(t.st, i, k),
-    /** Os lugares em que esta mão pode pôr esta marca, segundo a dica dela. */
-    spots: (k, yes) => ALL.filter((i) => !t.out(i) && t.mark(i, k) === undefined && t.ok(k, i) === yes),
-    /** Faz as marcas do começo, sempre certas. */
-    opening() {
-      for (const id of t.st.order) while (t.st.phase === 'begin' && E.owes(t.st, id) && t.here(id)) {
-        const [k] = t.hands(id);
-        t.act(id, 'mark', { hex: t.spots(k, false)[0], hand: k, yes: false });
-      }
-      assert.equal(t.st.phase, 'play');
-      return t;
-    },
-    /** Esta pessoa responde o que a dica diz, no lugar apontado. */
-    honest(id) {
-      for (const k of t.hands(id)) {
-        const { hex } = t.st.spot;
-        if (t.mark(hex, k) === undefined && !t.out(hex)) t.act(id, 'mark', { hex, hand: k, yes: t.ok(k, hex) });
-      }
-    },
-  };
-  push('$create', ids[0], { options });
-  ids.forEach((id, i) => push('$join', id, { name: names[i] }));
-  return t;
-}
-const begin = (count, seed, options) => {
-  const t = table(NAMES.slice(0, count), seed, options);
-  t.act('ana', 'start');
-  return t;
-};
-/** Um lugar em que ninguém falou nada e esta pessoa responderia isto. */
-const placeWhere = (t, id, yes) => ALL.find((i) => !t.st.marks[i] && t.hands(id).every((k) => t.ok(k, i)) === yes);
+const { Salas, M, E, GAME, NAMES, ALL, table, begin, placeWhere } = require('./mesa.js');
 
 test('começa com 2 a 5 pessoas, uma dica para cada uma, e com duas pessoas são duas dicas', () => {
   const solo = table(['Ana']);
@@ -147,8 +73,10 @@ test('perguntar: o app mostra o lugar, e quem foi perguntado marca no próprio c
   t.act(b, 'point', { hex: no, kind: 'ask' });
   t.act(c, 'mark', { hex: no, yes: false });
   assert.equal(t.view(a).spot.state, 'no');
-  // o "não pode" de quem perguntou é livre: a hora e o lugar são da pessoa
+  // o "não pode" de quem perguntou é livre: a hora e o lugar são da pessoa, e a tela só lembra
+  assert.equal(t.view(a).owed, b);
   t.act(b, 'mark', { hex: t.spots(t.hands(b)[0], false)[0], yes: false });
+  assert.equal(t.view(a).owed, null);
   t.act(c, 'point', { hex: yes, kind: 'ask' });
   assert.equal(t.view(a).spot.state, 'open', 'uma marca de antes não responde à pergunta de agora');
 });
@@ -295,7 +223,7 @@ test('corrigir: qualquer marca, mesmo antiga, de "não" para "pode", o contrári
   assert.throws(() => t.act(a, 'fix', { hex: old, to: false }), /Escolha o que muda/);
   t.act(a, 'fix', { hex: old, to: true });
   assert.equal(t.out(old), false, 'o lugar volta para o jogo');
-  assert.deepEqual(t.view(c).fixes.at(-1), { n: 1, who: a, hex: old, hand: ka, was: false, now: true }, 'a mesa inteira fica sabendo');
+  assert.deepEqual(t.view(c).fixes.at(-1), { n: 1, at: 0, who: a, hex: old, hand: ka, was: false, now: true }, 'a mesa inteira fica sabendo');
   t.act(a, 'fix', { hex: old, to: false });
   assert.equal(t.out(old), true);
   t.act(a, 'fix', { hex: old, to: null });
@@ -372,125 +300,6 @@ test('com duas pessoas, cada dica responde por si, e a procura espera as quatro'
   u.act(c, 'mark', { hex: u.spots(c1, false)[0], hand: c1, yes: false });
   u.act(c, 'mark', { hex: u.spots(c2, false)[0], hand: c2, yes: false });
   assert.equal(E.owes(u.st, c), 0);
-});
-
-/** Um passo qualquer, de uma pessoa qualquer. `truthful`: as marcas batem com a dica. */
-function randomMove(t, roll, truthful) {
-  const { st } = t;
-  const any = (l) => l[roll(l.length)];
-  const here = st.order.filter((id) => t.here(id));
-  const id = any(here);
-  const k = any(t.hands(id));
-  if (st.phase === 'begin') {
-    const who = here.find((x) => E.owes(st, x));
-    const [h] = t.hands(who);
-    const list = truthful ? t.spots(h, false) : ALL.filter((i) => !t.out(i) && t.mark(i, h) === undefined);
-    return t.act(who, 'mark', { hex: any(list), hand: h, yes: false });
-  }
-  const v = t.view(id);
-  if (v.reveal) return t.act(id, 'reveal');
-  const mine = [...v.answer, ...v.proxy];
-  if (mine.length && roll(5)) {
-    const h = any(mine);
-    return t.act(id, 'mark', { hex: st.spot.hex, hand: h, yes: truthful ? t.ok(h, st.spot.hex) : !!roll(4) });
-  }
-  if (v.missing.length) return t.act(id, 'open', { player: v.missing[0] });
-  const what = roll(10);
-  if (what < 2) {
-    const yes = !!roll(3);
-    const list = truthful ? t.spots(k, yes) : ALL.filter((i) => !t.out(i) && t.mark(i, k) === undefined);
-    return list.length ? t.act(id, 'mark', { hex: any(list), hand: k, yes }) : null;
-  }
-  if (what < 3 && !truthful) {
-    const list = ALL.filter((i) => t.mark(i, k) !== undefined);
-    if (!list.length) return null;
-    const i = any(list);
-    return t.act(id, 'fix', { hex: i, hand: k, to: any([null, !t.mark(i, k)]) });
-  }
-  if (st.spot && t.view(id).spot.state === 'open' && roll(6)) return null; // a mesa costuma esperar a resposta
-  const free = ALL.filter((i) => !t.out(i) && (!truthful || t.hands(id).every((h) => t.ok(h, i))));
-  if (!free.length) return null;
-  if (!roll(3)) return t.act(id, 'point', { hex: any(free), kind: 'search' });
-  const open = ALL.filter((i) => !t.out(i) && E.silentAt(st, i).length);
-  return open.length ? t.act(id, 'point', { hex: any(open), kind: 'ask' }) : null;
-}
-
-/** O que tem de valer em qualquer momento da partida. */
-function sound(t) {
-  const { st } = t;
-  if (!E.LIVE.includes(st.phase)) return;
-  const views = st.order.map((id) => t.view(id));
-  if (st.phase === 'begin') {
-    assert.ok(st.order.some((id) => t.here(id) && E.owes(st, id)), 'no começo, sempre falta alguém marcar');
-    return;
-  }
-  const { spot } = views[0];
-  if (!spot || spot.kind === 'ask') return;
-  if (spot.state === 'open') {
-    const able = views.filter((v) => t.here(v.me)).some((v) => v.answer.length || v.proxy.length || v.missing.length);
-    assert.ok(able, 'numa procura aberta, alguém na mesa sempre pode fazer alguma coisa');
-  }
-  if (spot.state === 'all') assert.ok(views.some((v) => t.here(v.me) && v.reveal), 'alguém pode abrir as dicas');
-}
-
-test('partidas ao acaso e honestas, em todos os tamanhos de mesa: sempre acabam no lugar certo', () => {
-  for (let n = 2; n <= 5; n++) for (let s = 0; s < 4; s++) {
-    const t = begin(n, `r${n}${s}`, { level: s % 2 ? 'avancado' : 'normal' });
-    const roll = dice(n * 100 + s);
-    for (let g = 0; g < 4000 && t.st.phase !== 'end'; g++) {
-      randomMove(t, roll, true);
-      sound(t);
-    }
-    assert.equal(t.st.phase, 'end', `${n} pessoas, ${s}`);
-    assert.equal(t.st.result.why, 'achou');
-    assert.deepEqual(t.st.result.wrong, []);
-    assert.deepEqual(t.st.wins, { [t.st.result.winner]: 1 });
-  }
-});
-
-test('partidas com marcas de qualquer jeito, gente sumindo e correções ao acaso também acabam', () => {
-  let wrong = 0;
-  for (let n = 2; n <= 5; n++) for (let s = 0; s < 5; s++) {
-    const t = begin(n, `w${n}${s}`);
-    const roll = dice(n * 1000 + s);
-    for (let g = 0; g < 4000 && t.st.phase !== 'end'; g++) {
-      randomMove(t, roll, false);
-      sound(t);
-      if (t.st.phase === 'end') break;
-      const gone = t.st.order.filter((id) => !t.here(id));
-      const here = t.st.order.filter((id) => t.here(id));
-      if (roll(25) === 0 && here.length > 1) t.act(here[1], '$away', { player: here[0] });
-      else if (roll(12) === 0 && gone.length) t.act(gone[0], '$back');
-      sound(t);
-    }
-    assert.equal(t.st.phase, 'end', `${n} pessoas, ${s}`);
-    const { why, winner, hex, by } = t.st.result;
-    if (why === 'engano') { assert.equal(winner, null); assert.notEqual(hex, t.st.target); assert.ok(by); }
-    if (why === 'achou') assert.equal(hex, t.st.target);
-    wrong += t.st.result.wrong.length;
-  }
-  assert.ok(wrong > 20);
-});
-
-test('nada da dica de uma pessoa chega à tela de outra, em nenhum momento', () => {
-  for (let n = 2; n <= 5; n++) {
-    const t = begin(n, `leak${n}`, { assist: true, level: n % 2 ? 'avancado' : 'normal' });
-    const roll = dice(n * 77);
-    for (let g = 0; g < 80 && t.st.phase !== 'end'; g++) {
-      for (const me of [...t.st.order, 'gente-de-fora', null]) {
-        // o mesmo jogo, com outras dicas nas mãos dos outros e o Saci em outro lugar: a tela tem de ser igual
-        const other = structuredClone(t.st);
-        other.target = (t.st.target + 41) % M.SIZE;
-        const spare = M.pool(t.st.level).filter((c) => !t.st.hands.some((x) => x.clue === c));
-        other.hands.forEach((x) => { if (x.who !== me && !x.open) [x.clue] = spare.splice(roll(spare.length), 1); });
-        assert.deepEqual(E.viewFor(other, me, t.d.roster, () => true), t.view(me), `${me} em ${t.st.phase}`);
-      }
-      const mine = t.view(t.st.order[0]);
-      assert.ok(mine.hands.every((x) => (x.who === mine.me) === !!x.clue));
-      assert.equal(mine.target, null);
-      randomMove(t, roll, g % 2 === 0);
-    }
-  }
 });
 
 test('quem chega no meio só acompanha, e joga a próxima', () => {
