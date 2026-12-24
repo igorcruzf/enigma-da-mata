@@ -312,8 +312,8 @@ html[data-screen='game'] #app > .palco.com-janela { padding: 0 var(--borda); ove
 @media (orientation: landscape) and (max-height: 560px) {
   html[data-screen='game'] #app > .topbar { min-height: 38px; }
   html[data-screen='game'] #app > .painel { margin-top: 0; min-height: 0; }
-  html[data-screen='game'] #app > .dock { gap: 5px; padding: 5px 0 5px; }
-  .fala { min-height: 50px; margin-top: 3px; }
+  html[data-screen='game'] #app > .dock { gap: 4px; padding: 4px 0 2px; }
+  .fala { min-height: 44px; margin-top: 2px; }
   .fala h2 { font-size: 18px; }
   .fala .lead { font-size: 14px; line-height: 1.2; margin-top: 1px; }
   .chip { min-height: 42px; padding: 1px 2px; gap: 0; }
@@ -323,15 +323,17 @@ html[data-screen='game'] #app > .palco.com-janela { padding: 0 var(--borda); ove
   .tira.fechada { min-height: 40px; }
   .tira-icone { width: 38px; }
   .tira b { font-size: 15px; }
-  .resposta, .certeza .btn { min-height: 48px; font-size: 18px; }
+  .resposta, .certeza .btn { min-height: 46px; margin-bottom: 3px; font-size: 18px; }
   .resposta .ficha { width: 30px; height: 31px; }
   .linha-dock.links { min-height: 40px; }
   .btn.fino, .opcao { min-height: 40px; }
   .btn { margin-bottom: 3px; }
   .vez-botoes { gap: 4px; }
-  .link { min-height: 40px; }
+  .link { min-height: 40px; padding: 4px; font-size: 14px; }
+  .linha-dock.links { gap: 0 4px; }
   .escolha ~ .links .nota-dock { display: none; }
-  .fala .linha { min-height: 24px; font-size: 14px; }
+  .fala .linha { min-height: 22px; font-size: 13.5px; }
+  .fala .linha .ficha { width: 20px; height: 21px; }
   .avisos .banner { min-height: 40px; }
   /* com um aviso no alto, a frase de baixo do título sai */
   .avisos ~ .painel .lead { display: none; }

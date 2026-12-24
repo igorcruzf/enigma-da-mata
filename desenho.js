@@ -362,11 +362,13 @@
     return { 1: [[0, 0, 20]], 2: [[-19, 0, 17], [19, 0, 17]], 3: [[-19, 13, 15], [19, 13, 15], [0, -18, 15]], 4: [[-28, 0, 13.5], [28, 0, 13.5], [0, -23, 13.5], [0, 23, 13.5]] }[count]
       || [[0, 0, 13], [-29, 0, 13], [29, 0, 13], [0, -27, 13], [0, 27, 13]];
   }
-  /** As marcas de um lugar que já saiu: as quadradas grandes, e as redondas de antes pequenas, em volta. */
+  /** As marcas de um lugar que já saiu: a quadrada, que manda, e as redondas de antes em volta. Contam o mesmo sobre quem as pôs. */
   function outMarks(no, yes, low) {
-    const squares = no.length === 1 ? [low ? [18, 16, 15] : [0, 0, 18.5]] : no.map((_, k) => [(k - (no.length - 1) / 2) * 30, low ? 18 : 0, 13]);
-    const rounds = yes.map((_, k) => [[-31, -10], [31, -10], [-17, 30], [17, 30]][k % 4]).map(([x, y]) => [x, y, 9.5]);
-    return [squares, rounds];
+    if (no.length > 1) return [no.map((_, k) => [(k - (no.length - 1) / 2) * 30, low ? 18 : 6, 13]), yes.map((_, k) => [[-31, -12, 11], [31, -12, 11], [0, -27, 11]][k % 3])];
+    if (low) return [[yes.length ? [20, 15, 14.5] : [18, 16, 15]], yes.map((_, k) => [[-12, 25, 12.5], [32, -14, 12], [-35, 4, 12], [10, -31, 12]][k % 4])];
+    if (!yes.length) return [[[0, 0, 18.5]], []];
+    const round = { 1: [[-19, -9, 14.5]], 2: [[-21, -15, 13.5], [21, -15, 13.5]], 3: [[-29, -7, 12.5], [29, -7, 12.5], [0, -25, 12.5]] }[yes.length] || [[-32, -3, 12], [32, -3, 12], [-14, -26, 12], [14, -26, 12]];
+    return [[yes.length === 1 ? [16, 9, 16] : [0, 16, 14.5]], round];
   }
 
   // ---------------------------------------------------------------- o mapa
