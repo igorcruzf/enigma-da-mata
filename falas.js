@@ -62,11 +62,44 @@
     return `Nenhuma dica fala ${T[x].do}.`;
   }
 
+  /** A dica sem o começo, para as listas: "no rio ou na mata", "de uma oca". O começo é o `head` do grupo. */
+  function tail(c) {
+    const id = M.idOf(c);
+    if (M.kindOf(id) !== 'par') return from(id, M.isNot(c));
+    return `${T[id[0]].no} ${M.isNot(c) ? T[id[1]].nem : `ou ${T[id[1]].no}`}`;
+  }
+  const head = { par: 'O Saci está…', 1: 'O Saci está a até 1 passo…', 2: 'O Saci está a até 2 passos…', 3: 'O Saci está a até 3 passos…' };
+  const headNot = { par: 'O Saci não está…', 1: 'O Saci está a mais de 1 passo…', 2: 'O Saci está a mais de 2 passos…', 3: 'O Saci está a mais de 3 passos…' };
+
+  /** O que se faz na vez, para o guia que cada um abre no próprio celular. */
+  const turn = [
+    ['No começo', [
+      'Cada um olha a própria dica e marca dois “não pode”.',
+      'O jogo sugere quem começa. Dali em diante, a vez corre a mesa.',
+    ]],
+    ['Perguntar', [
+      'Aponte um lugar e diga em voz alta para quem é a pergunta.',
+      'A pessoa olha a dica dela e marca “pode ser” ou “não pode”.',
+      'Se for “não pode”, marque também um “não pode” seu, em outro lugar.',
+    ]],
+    ['Procurar o Saci', [
+      'Acha que descobriu? Aponte o lugar. Tem que ser um que a sua dica deixa.',
+      'Já tinha marca sua ali? Ponha antes um “pode ser” em outro lugar.',
+      'Os outros respondem um por um. O primeiro “não pode” encerra a procura, e você marca um “não pode” seu em outro lugar.',
+      'Se ninguém disser “não pode”, abram as dicas.',
+    ]],
+    ['Vale sempre', [
+      'Responda pela sua dica, sem enganar ninguém.',
+      'Lugar com ficha quadrada está descartado: ninguém marca, pergunta nem procura mais ali.',
+      'Marcou errado? Toque em “Corrigir uma marca”, e todo mundo fica sabendo.',
+    ]],
+  ];
+
   /** O título de cada parte da folha de dicas. */
   const group = { par: 'Em um destes dois', 1: 'A até 1 passo', 2: 'A até 2 passos', 3: 'A até 3 passos' };
   const groupNot = { par: 'Fora destes dois', 1: 'A mais de 1 passo', 2: 'A mais de 2 passos', 3: 'A mais de 3 passos' };
 
-  const api = { clue, detail, place, hint, group, groupNot };
+  const api = { clue, tail, head, headNot, detail, place, hint, turn, group, groupNot };
   if (node) module.exports = api;
   else root.Falas = api;
 })(typeof window !== 'undefined' ? window : globalThis);

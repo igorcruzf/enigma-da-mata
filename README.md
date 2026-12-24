@@ -35,6 +35,8 @@ são sorteados pelo jogo a cada partida.
 - **Cada um no seu**: o mapa inteiro em todos os celulares.
 - **Clássica ou assistida**: tocar numa pessoa mostra só as marcas dela no mapa. Na clássica, há uma folha para anotar à
   mão. Na assistida, a folha já vem com as dicas que ainda podem ser a dela, só pelas marcas que ela pôs.
+- **Ajuda**: em qualquer momento da partida, um guia igual para todo mundo, com as dicas possíveis por escrito, o que tem no
+  mapa e as regras.
 - **Normal ou avançado**: no normal são 23 dicas possíveis. No avançado entram a oca e o ipê rosa, com mais uma
   dica (24), e o contrário de cada uma também vale: 48.
 

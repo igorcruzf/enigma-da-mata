@@ -20,19 +20,19 @@
   const LETTERS = "'Baloo 2', 'Atkinson Hyperlegible', system-ui, sans-serif";
   /** Uma cor por mão, na ordem da roda, com a letra que se lê melhor em cima. */
   const HANDS = [
-    { fill: '#EE4B34', text: '#fff', dark: '#8E1E14' },
-    { fill: '#3D8BF2', text: '#fff', dark: '#173F86' },
-    { fill: '#FBF1DA', text: '#22303A', dark: '#A8966B' },
-    { fill: '#2CC5A4', text: '#06251F', dark: '#0E6B59' },
-    { fill: '#C58BF2', text: '#2B1040', dark: '#5E3188' },
+    { fill: '#E8362A', text: '#fff', dark: '#8A170F' },
+    { fill: '#2D63FA', text: '#fff', dark: '#10318F' },
+    { fill: '#B4F000', text: '#1D2A00', dark: '#5C7D00' },
+    { fill: '#35E3D0', text: '#04302B', dark: '#0B7A6E' },
+    { fill: '#14171C', text: '#FFF6D8', dark: '#FFF6D8' }, // a preta tem contorno claro, para não sumir no escuro
   ];
   /** As cores das ocas e dos ipês: [cor, luz, sombra]. `n` é a de uma oca ou ipê qualquer, nos ícones. */
   const COLOR = {
-    a: ['#FFD23C', '#FFF0A0', '#C98A0E'], b: ['#F7F6F0', '#FFFFFF', '#A9B4C6'], x: ['#9A55E0', '#CFA2FF', '#542096'],
-    r: ['#FF86B4', '#FFC4DA', '#B53A6C'], n: ['#C3B07F', '#EADFB9', '#84713F'],
+    a: ['#FFD23C', '#FFF0A0', '#C98A0E'], b: ['#F7F6F0', '#FFFFFF', '#A9B4C6'], x: ['#9A3FE0', '#CF9BFF', '#4F1694'],
+    r: ['#FF6FAE', '#FFC0DA', '#B02A66'], n: ['#C3B07F', '#EADFB9', '#84713F'],
   };
-  const LAND = { u: ['#FF7A2E', '#FFD9A8'], c: ['#A8F04A', '#EFFFC4'] };
-  const FLAT = { R: '#3A95CB', M: '#1F6E4A', S: '#8794C0', B: '#8463AE', T: '#E5AE5E' };
+  const LAND = { u: ['#FF7A2E', '#FFD9A8'], c: ['#F4F1E4', '#FFFFFF'] };
+  const FLAT = { R: '#4A9CCB', M: '#2F8C5C', S: '#A2ACB8', B: '#5C3A2C', T: '#E3C38F' };
 
   // ---------------------------------------------------------------- medidas
 
@@ -156,7 +156,7 @@
     }).join('');
     return `<path d="${d}" transform="translate(3.2 4.8)" fill="#03100F" fill-opacity=".55"/><path d="${d}" fill="${dark}"/><path d="${d}" transform="translate(-1.4 -1.9) scale(.82)" fill="${mid}"/><path d="${d}" transform="translate(-3.2 -4.2) scale(.52)" fill="${light}"/><g fill="${moon}" fill-opacity=".75">${tufts}</g>`;
   }
-  const GREENS = [['#12573A', '#25834F', '#3FAA64', '#9BE79A'], ['#145C45', '#29905F', '#49B672', '#ABEFAC'], ['#125643', '#23805F', '#38A273', '#8EDDAE']];
+  const GREENS = [['#155C40', '#2B8C5A', '#47B06F', '#A6EBA8'], ['#18624A', '#309764', '#51BC7B', '#B4F2B8'], ['#155B45', '#29885C', '#41A877', '#98E3B2']];
   const SHADE = ['#06201F', '#0A2D2B', '#0F3B36', '#1D574B'];
 
   /** Um pico de serra, 44 de largura por 38 de altura. */
@@ -168,12 +168,12 @@
     const right = [[w / 2, 0], [w * 0.33 + j(), -h * 0.3], [w * 0.16 + j(), -h * 0.55]];
     const left = [[a - w * 0.13 + j(), -h * 0.66], [-w * 0.36 + j(), -h * 0.28], [-w / 2, 0]];
     const poly = (list, fill) => `<polygon points="${list.map((p) => p.map(n).join(' ')).join(' ')}" fill="${fill}"/>`;
-    return poly([...ridge, ...right], '#47547F') + poly([[a, -h], ...left, ridge[3], ridge[2], ridge[1]], '#B3C0E4')
-      + poly([[a, -h], left[0], [a - w * 0.02, -h * 0.72], [a + w * 0.05, -h * 0.6]], '#F7FAFF');
+    return poly([...ridge, ...right], '#56616E') + poly([[a, -h], ...left, ridge[3], ridge[2], ridge[1]], '#C8D1DA')
+      + poly([[a, -h], left[0], [a - w * 0.02, -h * 0.72], [a + w * 0.05, -h * 0.6]], '#FFFFFF');
   }
-  const pad = `<g transform="scale(1 .72)"><circle cx="2" cy="4" r="13" fill="#1B1030" fill-opacity=".5"/><path d="M0 0L13 -2.9A13 13 0 1 0 13 2.9Z" fill="#4FAE79"/><path d="M0 0L9.4 -2.3A9.6 9.6 0 1 0 9.4 2.3Z" fill="#7FD79A"/></g>`;
-  const flower = `${[-60, -30, 0, 30, 60].map((q) => `<path d="M0 3Q-4 -4 0 -11Q4 -4 0 3Z" transform="rotate(${q})" fill="${q % 60 ? '#FF9CC6' : '#FFC9E0'}"/>`).join('')}<circle cy="1" r="2.2" fill="${GOLD}"/>`;
-  const reed = '<path d="M-5 8Q-6 -6 -11 -14M0 8V-20M5 8Q6 -4 11 -11" stroke="#B6E59A" stroke-width="2.4" stroke-linecap="round" fill="none"/><rect x="-2.6" y="-22" width="5.2" height="11" rx="2.6" fill="#E8AE78"/>';
+  const pad = `<g transform="scale(1 .72)"><circle cx="2" cy="4" r="13" fill="#1C0F0A" fill-opacity=".5"/><path d="M0 0L13 -2.9A13 13 0 1 0 13 2.9Z" fill="#7FA03C"/><path d="M0 0L9.4 -2.3A9.6 9.6 0 1 0 9.4 2.3Z" fill="#B4D168"/></g>`;
+  const flower = `${[-60, -30, 0, 30, 60].map((q) => `<path d="M0 3Q-4 -4 0 -11Q4 -4 0 3Z" transform="rotate(${q})" fill="${q % 60 ? '#F0DDB8' : '#FFF3D6'}"/>`).join('')}<circle cy="1" r="2.2" fill="${GOLD}"/>`;
+  const reed = '<path d="M-5 8Q-6 -6 -11 -14M0 8V-20M5 8Q6 -4 11 -11" stroke="#C9D27A" stroke-width="2.4" stroke-linecap="round" fill="none"/><rect x="-2.6" y="-22" width="5.2" height="11" rx="2.6" fill="#E8AE78"/>';
   const cactus = '<ellipse cx="6" cy="17" rx="15" ry="4.5" fill="#4E2C10" fill-opacity=".45"/><path d="M0 17V-18M0 5H-10V-6M0 0H10V-12" stroke="#1F6448" stroke-width="9" stroke-linecap="round" stroke-linejoin="round" fill="none"/><path d="M-1.4 16V-18M-1 4H-11V-6M9 -1V-12" stroke="#74C984" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round" fill="none"/><circle cy="-22" r="3.4" fill="#FF5A6E"/><circle cx="-11" cy="-11" r="2.6" fill="#FF5A6E"/>';
   const stone = '<ellipse cx="2" cy="3" rx="6" ry="3.6" fill="#5A3515" fill-opacity=".5"/><ellipse rx="6" ry="3.7" fill="#A87A47"/><ellipse cx="-1.2" cy="-1.1" rx="3.6" ry="1.8" fill="#F6D59C"/>';
 
@@ -221,11 +221,11 @@
     const fill = (d, color) => `<path d="${d}" fill="${color}" fill-rule="evenodd"/>`;
     const [T, B, S, F, R] = ['T', 'B', 'S', 'M', 'R'].map(region);
     const out = [
-      `<defs>${far('m-areia', 950, [0, '#F6C878'], [0.6, '#E5AE5E'], [1, '#CE954A'])}${far('m-brejo', 950, [0, '#9A74C4'], [1, '#7455A0'])}${far('m-agua', 900, [0, '#49AEE0'], [0.5, '#2F8CC4'], [1, '#2473AC'])}<radialGradient id="m-luar" cx=".2" cy=".08" r="1.15">${stops([0, '#F2FBFF', 0.24], [0.5, '#BFE0F2', 0.04], [1, '#04121F', 0.2])}</radialGradient>${pieces()}</defs>`,
+      `<defs>${far('m-areia', 950, [0, '#F2D8A8'], [0.6, '#E3C38F'], [1, '#CDAA74'])}${far('m-brejo', 950, [0, '#75503B'], [1, '#523426'])}${far('m-agua', 900, [0, '#5CB4E2'], [0.5, '#4A9CCB'], [1, '#3A86B4'])}<radialGradient id="m-luar" cx=".2" cy=".08" r="1.15">${stops([0, '#F2FBFF', 0.24], [0.5, '#BFE0F2', 0.04], [1, '#04121F', 0.2])}</radialGradient>${pieces()}</defs>`,
       `<path d="${edge}" fill="#3A2A14" stroke="#041016" stroke-width="16" stroke-linejoin="round"/>`,
-      lay(path(T), 'url(#m-areia)', '#8A5A24'),
-      lay(path(B), '#4A3270', '#4A3270', 9), fill(path(B, 5), 'url(#m-brejo)'),
-      lay(path(S), '#5A6794', '#3C4872'), fill(path(S, 8), '#7280AE'),
+      lay(path(T), 'url(#m-areia)', '#8A7048'),
+      lay(path(B), '#2E1B13', '#2E1B13', 9), fill(path(B, 5), 'url(#m-brejo)'),
+      lay(path(S), '#75808C', '#46515E'), fill(path(S, 8), '#8F9BA8'),
       lay(path(F), '#0F4C35', '#0F4C35', 8),
       lay(path(R), '#0B2F4E', '#0B2F4E', 10), fill(path(R, 2), '#A9E6F4'), fill(path(R, 5.5), '#58BCE0'), fill(path(R, 12), 'url(#m-agua)'),
     ];
@@ -240,7 +240,7 @@
       if (t === 'T') cracks.push(CRACKS(c.x, c.y));
       for (const [id, x, y, k] of GROWS[t](r)) things.push([c.y + y, use(`m-${id}`, c.x + x, c.y + y, k)]);
     }
-    out.push(`<g fill="none" stroke="#D9F4FA" stroke-width="2.6" stroke-linecap="round">${water.join('')}</g><path d="${cracks.join('')}" fill="none" stroke="#9A6428" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>`);
+    out.push(`<g fill="none" stroke="#D9F4FA" stroke-width="2.6" stroke-linecap="round">${water.join('')}</g><path d="${cracks.join('')}" fill="none" stroke="#A2875C" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>`);
     out.push(things.sort((a, b) => a[0] - b[0]).map((x) => x[1]).join(''));
     // a grade: um fio de orvalho, mais fraco dentro do mesmo terreno
     const lines = { same: [], other: [] };
@@ -550,6 +550,19 @@
     token: (hand, yes, label, cls = 'ficha') => svg('-24 -24 48 50', token(hand, yes, 20, label, false), cls),
     terrain: (t, cls = 'icone') => svg('-54 -48 108 96', use(`d-chao-${t}`, 0, 0), cls),
     landmark: (kind, color, cls = 'icone') => svg('-38 -40 76 80', use(`d-${kind}-${color}`, 0, 0), cls),
+    /** Um lugar dentro do território deste bicho, com a beirada que ele tem no mapa. */
+    land(who, cls = 'icone') {
+      const i = M.SIZE >> 1;
+      const c = at(i);
+      return svg(`${n(c.x - 56)} ${n(c.y - 50)} 112 100`, use('d-chao-S', c.x, c.y) + lands({ land: Array.from({ length: M.SIZE }, (_, k) => (k === i ? who : '.')) }), cls);
+    },
+    /** Quantos passos até uma oca: o lugar dela, os vizinhos e os vizinhos deles. */
+    steps(cls = 'icone') {
+      const ring = [[], CORNERS.map((_, k) => [H * Math.sin((k * Math.PI) / 3), -H * Math.cos((k * Math.PI) / 3)])];
+      const two = CORNERS.flatMap((_, k) => { const [a, b] = [ring[1][k], ring[1][(k + 1) % 6]]; return [[a[0] * 2, a[1] * 2], [a[0] + b[0], a[1] + b[1]]]; });
+      const hex = (x, y, color, text) => put(x, y, `<polygon points="${hexagon(0.94)}" fill="${color}" stroke="${INK}" stroke-width="4" stroke-linejoin="round"/>${text ? `<text y="15" text-anchor="middle" font-family="${LETTERS}" font-weight="700" font-size="42" fill="${MOON}">${text}</text>` : ''}`);
+      return svg('-212 -220 424 440', two.map(([x, y]) => hex(x, y, '#1C4A50', '2')).join('') + ring[1].map(([x, y]) => hex(x, y, '#2B7468', '1')).join('') + hex(0, 0, '#5FBF9B') + use('d-o-n', 0, 4, 1), cls);
+    },
     being: (who, cls = 'icone') => svg('-18 -18 36 36', use(`d-bicho-${who}`, 0, 0), cls),
     cap: (cls = 'icone') => svg('-36 -38 82 60', use('d-gorro', 0, 0), cls),
     saci: (cls = 'saci') => svg('-58 -66 116 158', use('d-saci', 0, 0), cls),

@@ -18,6 +18,7 @@
     lookHand: 0, // com duas dicas por pessoa, qual delas
     face: null, // na ficha: 'mapa' ou 'folha'
     inverse: false, // na folha do avançado, as dicas ao contrário
+    guide: 'dicas', // qual parte do guia está aberta
     cell: null, // dica tocada na folha, para ler por extenso
     map: false, // o mapa de escolher lugar está aberto neste celular (na tela da mesa, ele fica fechado)
     here: false, // mapa inteiro neste celular, com o jogo na tela da mesa
@@ -54,7 +55,7 @@
     need: { title: 'É com você' },
     before,
     after,
-    anytime: ['clue', 'look', 'close', 'face', 'inverse', 'cell', 'note', 'lookHand', 'here', 'help', 'flat', 'endHand', 'howScreen', 'fixOk', 'wide'],
+    anytime: ['clue', 'look', 'close', 'face', 'inverse', 'cell', 'note', 'lookHand', 'here', 'help', 'flat', 'endHand', 'howScreen', 'fixOk', 'wide', 'guide'],
     action: (a, el, st) => (actions[a] ? actions[a](el, st) : act(a)),
   });
 
@@ -183,7 +184,7 @@
     const me = st.playing ? `<button class="chip minha" data-action="clue" aria-pressed="${S.clueOpen}">
         <span class="fichas">${mine(st).map((x) => tokenOf(x)).join('')}</span><span class="nome">${S.clueOpen ? 'Esconder' : mine(st).length > 1 ? 'Minhas dicas' : 'Minha dica'}</span></button>` : '';
     return `<nav class="roda" aria-label="Pessoas">${me}${others(st).map(person).join('')}
-      <button class="chip ajuda" data-action="help" aria-expanded="${S.look === 'ajuda'}" aria-label="Ajuda: marcas e dicas do jogo"><span class="sinal">?</span><span class="nome">Ajuda</span></button></nav>`;
+      <button class="chip ajuda" data-action="help" aria-expanded="${S.look === 'ajuda'}" aria-label="Ajuda: dicas possíveis, mapa e regras"><span class="sinal">?</span><span class="nome">Ajuda</span></button></nav>`;
   }
 
   const speech = ({ title, lead }) => `<div class="fala"><h2>${title}</h2>${lead ? `<p class="lead">${lead}</p>` : ''}</div>`;
@@ -270,18 +271,62 @@
     return `<button class="btn ${call ? 'btn-go' : 'btn-line'} fino" data-action="close">${call ? 'É com você' : 'Fechar'}</button>`;
   };
 
+  /**
+   * O guia que cada um abre no próprio celular, de qualquer momento da partida: todas as dicas por escrito, o que tem no
+   * mapa e o que se faz na vez. É igual para todo mundo, e não sabe nada da dica de ninguém.
+   */
+  const GUIDE = { dicas: 'Dicas', mapa: 'Mapa', vez: 'Regras' };
+  const guideList = (items, cls) => `<ul class="${cls}">${items.map(([art, text, out]) => `<li${out ? ' class="out"' : ''}>${art}<span>${text}</span></li>`).join('')}</ul>`;
+  const guidePart = (title, inner) => `<section><h3>${title}</h3>${inner}</section>`;
+
+  function guideClues(st) {
+    const not = st.level === 'avancado' && S.inverse;
+    return M.groups(st.level).map((g) => guidePart((not ? F.headNot : F.head)[g.id], guideList(g.clues.map((id) => {
+      const clue = not ? `-${id}` : id;
+      return [D.clueIcon(clue), h(F.tail(clue)), st.hint && M.about(clue, st.hint)];
+    }), 'guia-dicas'))).join('');
+  }
+  function guideMap(st) {
+    const { terrenos, bichos, marcos, cores } = NOMES;
+    const colors = M.COLORS.slice(0, st.level === 'avancado' ? 4 : 3);
+    const row = (kind) => colors.map((c) => [D.landmark(kind, c), h(`${marcos[kind].nome} ${kind === 'o' ? cores[c].oca : cores[c].ipe}`)]);
+    return [
+      guidePart('Biomas', guideList(M.TERRAINS.map((t) => [D.terrain(t), h(terrenos[t].nome)]), 'guia-pecas cinco')),
+      guidePart('Territórios', guideList([
+        [D.land('u'), `<b>${h(bichos.u.nome)}</b> A beirada é de pegadas.`],
+        [D.land('c'), `<b>${h(bichos.c.nome)}</b> A beirada é de dentes.`],
+      ], 'guia-dicas altas')),
+      guidePart('Ocas e ipês, um de cada cor', guideList([...row('o'), ...row('i')], `guia-pecas ${colors.length > 3 ? 'quatro' : 'tres'}`)),
+      guidePart('Marcas', guideList([
+        [D.token(0, false, ''), '<b>Não pode</b> Pela dica de quem marcou, o Saci não está ali.'],
+        [D.token(0, true, ''), '<b>Pode ser</b> Pela dica de quem marcou, o Saci pode estar ali.'],
+      ], 'guia-dicas altas')),
+      guidePart('Passos', `<div class="guia-passos">${D.steps()}<p>Cada passo leva a um lugar vizinho. “A até 2 passos de uma oca” vale no lugar da oca, nos vizinhos dela (1) e nos vizinhos deles (2).</p></div>`),
+    ].join('');
+  }
+  const guideTurn = (st) => F.turn.map(([title, lines]) => guidePart(title, `<ul class="guia-regras">${lines.map((x) => `<li>${h(x)}</li>`).join('')}</ul>`)).join('')
+    + (st.hands.length > st.order.length ? guidePart('Com 2 pessoas', '<ul class="guia-regras"><li>Cada uma tem duas dicas. Diga sobre qual delas é a pergunta.</li></ul>') : '');
+
   function helpView(st) {
-    const out = (clue) => (st.hint && M.about(clue, st.hint) ? 'out' : '');
-    const [x] = st.hands;
-    const lead = S.cell ? h(F.clue(S.cell)) : st.hint ? h(F.hint(st.hint)) : `Pegadas são o território do Curupira, e dentes, o da Cuca. A dica de cada um é uma destas${st.level === 'avancado' ? ` ou uma das ${S.inverse ? 'normais' : 'contrárias'}` : ''}.`;
+    const more = st.level === 'avancado';
+    const [title, lead, inner] = {
+      dicas: [
+        `${M.pool(st.level).length} dicas possíveis`,
+        st.hint ? h(F.hint(st.hint)) : more ? (S.inverse ? 'Estas são as contrárias. As normais também valem.' : 'Vale uma destas ou o contrário de uma delas.') : 'A dica de cada um é uma destas.',
+        guideClues,
+      ],
+      mapa: ['O que tem no mapa', 'Cada lugar é um bioma. Alguns têm território, oca ou ipê.', guideMap],
+      vez: ['Como se joga', 'Quem controla a vez são vocês, na mesa.', guideTurn],
+    }[S.guide];
     return play(st, {
-      text: { title: `<span class="legenda">${D.token(x.k, false, '')} não pode <i></i> ${D.token(x.k, true, '')} pode ser</span>`, lead },
-      piece: sheet(st, out, 'cell'),
-      cls: 'com-folha',
+      text: { title, lead },
+      piece: `<div class="guia">${inner(st)}</div>`,
+      cls: 'com-guia',
       buttons: `
+        <div class="abas" role="radiogroup" aria-label="Partes do guia">${Object.entries(GUIDE).map(([k, name]) => `<button class="aba-ficha" role="radio" aria-checked="${S.guide === k}" data-action="guide" data-id="${k}">${name}</button>`).join('')}</div>
         <div class="linha-dock">
-          ${st.playing && !st.hint ? '<button class="btn btn-line fino" data-action="hint">Pedir ajuda</button>' : ''}
-          ${inverseSwitch(st)}
+          ${S.guide === 'dicas' && st.playing && !st.hint ? '<button class="btn btn-line fino" data-action="hint">Pedir ajuda</button>' : ''}
+          ${S.guide === 'dicas' ? inverseSwitch(st) : ''}
           ${closeBtn(st)}
         </div>`,
     });
@@ -764,6 +809,10 @@
     wide: () => local({ wide: !S.wide }),
     look: (el) => local({ look: S.look === el.dataset.player ? null : el.dataset.player, cell: null, lookHand: 0 }),
     help: () => local({ look: S.look === 'ajuda' ? null : 'ajuda', cell: null }),
+    guide(el) {
+      local({ guide: el.dataset.id });
+      document.querySelector('#app .palco').scrollTop = 0; // cada parte começa do alto
+    },
     close: () => local({ look: null, cell: null }),
     face: (el) => local({ face: el.dataset.id, cell: null }),
     lookHand: (el) => local({ lookHand: Number(el.dataset.n), cell: null }),
