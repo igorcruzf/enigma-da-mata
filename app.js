@@ -152,11 +152,11 @@
       const owing = st.order.filter((id) => st.owes[id] && !st.gone[id]);
       if (n) return { title: n === R.FIRST ? `Marque ${R.FIRST === 2 ? 'dois' : R.FIRST} ${NO}` : `Falta mais ${n === 1 ? 'um' : n} ${NO}`, lead: `Escolha ${n === 1 ? 'um lugar' : 'lugares'} onde, pela sua dica, o Saci não está.` };
       const wait = owing.length ? `${owing.length > 1 ? 'Faltam' : 'Falta'} ${list(owing.map((id) => small(st, id)))}.` : '';
-      return far ? { title: `Marquem dois ${NO}`, lead: wait } : { title: 'Esperando os outros marcarem', lead: `${wait} Depois, ${small(st, st.opener)} começa.` };
+      return far ? { title: `Marquem dois ${NO}`, lead: wait } : { title: 'Esperando os outros marcarem', lead: wait };
     }
     const s = st.spot;
     if (!s) {
-      return { title: `${nameOf(st, st.opener)} começa`, lead: far ? 'Toque num lugar, aqui ou no celular, e pergunte para alguém: pode ser aqui?' : 'Aponte um lugar e pergunte para alguém, em voz alta: pode ser aqui?' };
+      return { title: st.at ? 'Podem continuar' : 'Combinem quem começa', lead: far ? 'Toque num lugar, aqui ou no celular, e pergunte para alguém: pode ser aqui?' : 'Aponte um lugar e pergunte para alguém, em voz alta: pode ser aqui?' };
     }
     const where = place(st, s.hex);
     const by = nameOf(st, s.by);
@@ -572,7 +572,7 @@
         <li>Cada pessoa recebe uma dica secreta, como “a até 2 passos de uma oca”. Juntando todas as dicas, só sobra um lugar no mapa: é lá que o Saci está.</li>
         <li>Cada passo leva a um lugar vizinho, e o ponto de partida também vale: “a até 2 passos de uma oca” inclui o lugar da oca.</li>
         <li>Para começar, cada um olha a própria dica e marca dois lugares onde o Saci não está.</li>
-        <li>Quem controla a vez são vocês, na mesa. Na sua, aponte um lugar e pergunte para alguém, em voz alta: “pode ser aqui?”. A pessoa olha a dica dela e marca no próprio celular. A ficha redonda é “pode ser”, e a quadrada é “não pode”.</li>
+        <li>Combinem quem começa. Quem controla a vez são vocês, na mesa. Na sua, aponte um lugar e pergunte para alguém, em voz alta: “pode ser aqui?”. A pessoa olha a dica dela e marca no próprio celular. A ficha redonda é “pode ser”, e a quadrada é “não pode”.</li>
         <li>Se a resposta for “não pode”, você também marca um “não pode” seu, em outro lugar. Ou seja, toda pergunta pode entregar um pouco da sua dica.</li>
         <li>Acha que descobriu? Na sua vez, em vez de perguntar, procure o Saci ali. Se você já tinha marcado aquele lugar, ponha antes um “pode ser” em outro. Os outros respondem um por um, seguindo a roda, até alguém dizer que não pode. Se ninguém disser, abram as dicas.</li>
         <li>Lugar com ficha quadrada está descartado: ninguém pergunta nem procura mais ali.</li>

@@ -75,7 +75,7 @@
   const turn = [
     ['No começo', [
       'Cada um olha a própria dica e marca dois “não pode”.',
-      'O jogo sugere quem começa. Dali em diante, a vez corre a mesa.',
+      'Combinem quem começa. Dali em diante, a vez corre a mesa.',
     ]],
     ['Perguntar', [
       'Aponte um lugar e diga em voz alta para quem é a pergunta.',

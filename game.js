@@ -21,7 +21,7 @@
 
   const M = typeof module !== 'undefined' && module.exports ? require('./mapa.js') : root.Mapa;
 
-  const RULES = 1; // suba quando os mesmos eventos passarem a dar outro resultado
+  const RULES = 2; // suba quando os mesmos eventos passarem a dar outro resultado
   const MIN_PLAYERS = 2;
   const MAX_PLAYERS = 5;
   const FIRST = 2; // marcas de cada pessoa antes de começar a perguntar
@@ -104,26 +104,13 @@
       return JSON.parse(dealt.get(key));
     }
 
-    /** Quem abre a partida: a próxima pessoa da roda depois de quem abriu a última. */
-    function rotate(st, ctx) {
-      const all = ctx.roster.list.map((p) => p.id);
-      const here = ctx.roster.present().map((p) => p.id);
-      if (st.opener === null) st.opener = here[ctx.randomInt(here.length)];
-      else {
-        const from = all.indexOf(st.opener);
-        st.opener = [...all.slice(from + 1), ...all.slice(0, from + 1)].find((id) => here.includes(id));
-      }
-      const k = here.indexOf(st.opener);
-      return [...here.slice(k), ...here.slice(0, k)];
-    }
-
     const nothing = () => ({ marks: {}, spot: null, at: 0, last: null, fixes: [], fixed: 0, hint: null, result: null });
 
     function start(st, ctx) {
       const here = ctx.roster.present();
       if (here.length < MIN_PLAYERS) fail(`Precisa de pelo menos ${MIN_PLAYERS} pessoas.`);
       if (here.length > MAX_PLAYERS) fail(`Cabem até ${MAX_PLAYERS} pessoas numa partida.`);
-      st.order = rotate(st, ctx);
+      st.order = here.map((p) => p.id); // a ordem de chegada: cada pessoa fica com a mesma cor de uma partida para a outra
       // por último: o que já foi sorteado antes sai da memória, e dali em diante o sorteio deste evento não é o mesmo
       const { map, clues, target } = draw(ctx, here.length === 2 ? 4 : here.length, st.level);
       Object.assign(st, nothing(), { map, target, phase: 'begin' });
@@ -171,9 +158,8 @@
           assist: o.assist === true,
           level: M.LEVELS.includes(o.level) ? o.level : M.LEVELS[0],
           games: 0,
-          opener: null, // quem abre a partida; dali em diante, a roda é da mesa
           wins: {}, // pessoa -> partidas vencidas nesta sala
-          order: [], // quem joga, na ordem da roda
+          order: [], // quem joga, na ordem de chegada. De quem é a vez, e quem começa, só a mesa sabe
           map: null,
           target: null, // o lugar do Saci
           hands: [], // { who, clue, open }: open = a mesa inteira vê esta dica
@@ -405,7 +391,6 @@
       gone: Object.fromEntries(st.order.map((id) => [id, hasLeft(roster, id) ? 'left' : isHere(roster, id) ? '' : 'away'])),
       playing,
       order: [...st.order],
-      opener: st.opener,
       map: live || over ? st.map : null,
       cubes: by(false), // lugar -> mãos que disseram que não pode
       discs: by(true), // lugar -> mãos que disseram que pode

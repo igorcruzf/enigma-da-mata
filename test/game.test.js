@@ -383,17 +383,15 @@ test('encerrar: só quem organiza, em qualquer momento, sem vencedor, e com as d
   });
 });
 
-test('quem abre a partida muda a cada uma, na ordem de chegada', () => {
+test('o jogo não diz quem começa, e cada pessoa fica com a mesma cor de uma partida para a outra', () => {
   const t = begin(4, 'ring');
-  const first = [t.st.opener];
   for (let g = 0; g < 4; g++) {
+    assert.deepEqual(t.st.order, t.ids);
+    assert.deepEqual(t.st.hands.map((x) => x.who), t.ids);
+    assert.equal('opener' in t.st || 'opener' in t.view('ana'), false);
     t.act('ana', 'finish');
     t.act('ana', 'start');
-    assert.equal(t.st.order[0], t.st.opener);
-    first.push(t.st.opener);
   }
-  const from = t.ids.indexOf(first[0]);
-  assert.deepEqual(first, [0, 1, 2, 3, 4].map((k) => t.ids[(from + k) % 4]));
 });
 
 test('refazer a partida do log dá sempre o mesmo, na mesma página ou em outra', () => {
