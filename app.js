@@ -41,6 +41,7 @@
     title: NOMES.jogo,
     live: R.LIVE,
     view: (cur, online) => R.viewFor(cur.state, cur.me, cur.roster, online),
+    results: R.results,
     own,
     options: () => ({ ...S.create }),
     end: { ask: 'Encerrar a partida agora? Todo mundo vê onde o Saci estava, e ninguém ganha.' },

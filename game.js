@@ -341,6 +341,15 @@
     };
   }
 
+  // ---------------------------------------------------------------- como acabou, para o perfil de cada pessoa
+
+  /** Vence quem achou o Saci. Se ele escapou, ninguém venceu nem perdeu. Encerrada antes, a partida não conta. */
+  function results(st) {
+    if (st.phase !== 'end' || st.result.why === 'encerrada') return null;
+    const { winner } = st.result;
+    return { by: Object.fromEntries(st.order.map((id) => [id, !winner ? 'played' : id === winner ? 'won' : 'lost'])) };
+  }
+
   // ---------------------------------------------------------------- o que cada tela vê
 
   /** A letra de cada mão nas marcas: a inicial do nome, ou duas letras se a inicial se repete. */
@@ -421,7 +430,7 @@
     };
   }
 
-  const api = { definition, viewFor, mistakes, handsOf, silentAt, markOf, isOut, spotState, owes, GameError, LIVE, MODES, MIN_PLAYERS, MAX_PLAYERS, FIRST };
+  const api = { definition, results, viewFor, mistakes, handsOf, silentAt, markOf, isOut, spotState, owes, GameError, LIVE, MODES, MIN_PLAYERS, MAX_PLAYERS, FIRST };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.Enigma = api;
 })(typeof window !== 'undefined' ? window : globalThis);
