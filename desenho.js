@@ -421,10 +421,8 @@
     let box = [-PAD, -PAD, WIDTH + 2 * PAD, HEIGHT + 2 * PAD];
     if (o.zoom != null) {
       const c = at(o.zoom);
-      const [w, h] = o.span || [400, 290];
-      // perto da borda, a janela escorrega para dentro do mapa; pouco, porque ela corta as sobras e o lugar tem de aparecer inteiro
-      const slide = (mid, len, max, give) => mid - len / 2 + Math.max(-give, Math.min(give, Math.max(-PAD, Math.min(max + PAD - len, mid - len / 2)) - (mid - len / 2)));
-      box = [slide(c.x, w, WIDTH, (w - 150) * 0.28), slide(c.y, h, HEIGHT, (h - 150) * 0.22), w, h];
+      const [w, h] = o.span;
+      box = [c.x - w / 2, c.y - h / 2, w, h];
     }
     const rest = only === null ? [] : Array.from({ length: M.SIZE }, (_, i) => i).filter((i) => !marksOf(cubes, i).length && !marksOf(discs, i).length);
     return `<svg class="mapa${o.cls ? ` ${o.cls}` : ''}" viewBox="${box.map(n).join(' ')}" role="group" aria-label="${o.label || 'Mapa'}"${o.fill ? ' preserveAspectRatio="xMidYMid slice"' : ''}>${ground(map)}${veil(only === null ? outs : [], plain ? 0.8 : 0.74)}${lands(map)}${stand.join('')}${veil(rest, 0.45)}${top.join('')}${hits}</svg>`;

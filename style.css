@@ -220,10 +220,7 @@ html:not([data-screen='game']) #app > .dock { margin: 20px calc(var(--borda) * -
 
 html[data-screen='game'] #app > .palco { padding: 0 6px; }
 html[data-screen='game'] #app > .palco.com-mapa { overflow: hidden; }
-html[data-screen='game'] #app > .palco.com-janela { padding: 0 var(--borda); overflow: hidden; }
 .palco .mapa { width: 100%; height: 100%; flex: 1 1 auto; min-height: 0; }
-.janela { width: 100%; flex: 1 1 auto; min-height: 0; border: 3px solid var(--beira); border-radius: 22px; background: var(--fundo); overflow: hidden; }
-.janela .mapa { display: block; width: 100%; height: 100%; }
 .lugar { cursor: pointer; }
 .lugar:focus { outline: none; }
 .lugar:focus-visible { stroke: var(--ouro); stroke-width: 9; }
@@ -325,7 +322,7 @@ html[data-screen='game'] #app > .palco.com-guia { padding: 2px var(--borda) 0; -
 
 /* deitado e computador: o mapa à esquerda, o texto e os botões à direita */
 @media (min-width: 900px), (orientation: landscape) and (max-height: 560px) {
-  html[data-screen='game'] #app > .palco, html[data-screen='game'] #app > .palco.com-janela { padding: 6px; }
+  html[data-screen='game'] #app > .palco { padding: 6px; }
   html[data-screen='game'] #app > .dock { align-content: end; }
 }
 @media (min-width: 900px) and (min-height: 561px) {

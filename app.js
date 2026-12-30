@@ -22,7 +22,6 @@
     cell: null, // dica tocada na folha, para ler por extenso
     map: false, // o mapa de escolher lugar está aberto neste celular (na tela da mesa, ele fica fechado)
     here: false, // mapa inteiro neste celular, com o jogo na tela da mesa
-    wide: false, // no lugar apontado, o mapa todo em vez da janela de perto
     sel: null, // lugar que toquei
     hand: null, // com qual das minhas marcas
     yes: null, // resposta escolhida, antes de confirmar
@@ -56,7 +55,7 @@
     need: { title: 'É com você' },
     before,
     after,
-    anytime: ['clue', 'look', 'close', 'face', 'inverse', 'cell', 'note', 'lookHand', 'here', 'help', 'flat', 'endHand', 'howScreen', 'fixOk', 'wide', 'guide'],
+    anytime: ['clue', 'look', 'close', 'face', 'inverse', 'cell', 'note', 'lookHand', 'here', 'help', 'flat', 'endHand', 'howScreen', 'fixOk', 'guide'],
     action: (a, el, st) => (actions[a] ? actions[a](el, st) : act(a)),
   });
 
@@ -195,9 +194,6 @@
     <section class="painel">${chips(st)}${speech(text)}</section>
     <section class="palco ${cls}">${piece}</section>
     <footer class="dock">${buttons}</footer>`;
-
-  /** O mapa de perto, em volta de um lugar, na janela. */
-  const windowOn = (st, i, o = {}) => `<div class="janela">${board(st, { zoom: i, fill: true, ...o })}</div>`;
 
   /** A minha dica numa tira, embaixo do mapa: fechada, até eu tocar. */
   function clueStrip(st, hands = mine(st)) {
@@ -435,27 +431,26 @@
     const foot = s.kind === 'ask' ? '<button class="link" data-action="pass">A pergunta não é para mim</button>' : `<span class="nota-dock">Diga em voz alta e marque.${s.waiting.length > hands.length ? ` ${missingOnes(st, s.waiting.filter((k) => st.hands[k].who !== st.me))} também.` : ''}</span>`;
     return play(st, {
       text,
-      ...spotPiece(st),
-      buttons: `${handPicker(st, list_, now.k)}${clueStrip(st, forOther ? [now] : list_.length > 1 ? [now] : mine(st))}${buttons}<div class="linha-dock links">${foot}${wideBtn()}</div>`,
+      piece: board(st, { spot: s.hex }),
+      cls: 'com-mapa',
+      buttons: `${handPicker(st, list_, now.k)}${clueStrip(st, forOther ? [now] : list_.length > 1 ? [now] : mine(st))}${buttons}<div class="linha-dock links">${foot}</div>`,
     });
   }
 
-  /** O lugar apontado: de perto, para ver o que tem ali, ou no mapa todo, para contar os passos. */
-  const spotPiece = (st) => (S.wide ? { piece: board(st, { spot: st.spot.hex }), cls: 'com-mapa' } : { piece: windowOn(st, st.spot.hex, { spot: st.spot.hex }), cls: 'com-janela' });
-  const wideBtn = () => `<button class="link" data-action="wide">${S.wide ? 'Ver de perto' : 'Ver o mapa todo'}</button>`;
-
-  /** O lugar apontado, para quem já respondeu, para quem apontou e para a hora de abrir as dicas. */
+  /** O lugar apontado no mapa inteiro, para quem já respondeu, para quem apontou e para a hora de abrir as dicas. */
   function spotView(st) {
     const s = st.spot;
     const own_ = s.by === st.me;
     const text = S.clueOpen ? clueText(st) : story(st);
     const undo = s.state === 'open' && !s.said.length && (own_ || !s.by) ? '<button class="link" data-action="unpoint">Apontei o lugar errado</button>' : '';
+    const foot = undo + links(st, { map: false });
     return play(st, {
       text,
-      ...spotPiece(st),
+      piece: board(st, { spot: s.hex }),
+      cls: 'com-mapa',
       buttons: `
         ${st.reveal ? '<button class="btn btn-go" data-action="reveal">Abrir as dicas</button>' : ''}
-        <div class="linha-dock links">${undo}${wideBtn()}${links(st, { map: false })}</div>`,
+        ${foot ? `<div class="linha-dock links">${foot}</div>` : ''}`,
     });
   }
 
@@ -464,8 +459,8 @@
     const f = st.fixes.find((x) => x.n === S.peek);
     return play(st, {
       text: { title: `${nameOf(st, f.who)} corrigiu uma marca`, lead: fixText(st, f) },
-      piece: windowOn(st, f.hex, { fixed: [f.hex] }),
-      cls: 'com-janela',
+      piece: board(st, { fixed: [f.hex] }),
+      cls: 'com-mapa',
       buttons: '<button class="btn btn-go" data-action="fixOk">Entendi</button>',
     });
   }
@@ -488,8 +483,8 @@
     const option = (id, inner) => `<button class="opcao larga" role="radio" aria-checked="${to === id}" data-action="fixTo" data-id="${id}">${inner}</button>`;
     return play(st, {
       text: { title: place(st, hex), lead: `Está marcado ${was ? YES : NO}. O que muda?` },
-      piece: windowOn(st, hex, { sel: hex }),
-      cls: 'com-janela',
+      piece: board(st, { sel: hex }),
+      cls: 'com-mapa',
       buttons: `
         <div class="escolha" role="radiogroup" aria-label="O que muda">
           ${st.phase === 'begin' ? '' : option('troca', `${tokenOf(x, !was)}<span>Vira ${was ? NO : YES}</span>`)}
@@ -769,7 +764,7 @@
     }
     if (!isLive(st)) return;
     if (S.at !== st.at) { // apontaram outro lugar: os botões mudam embaixo do dedo
-      Object.assign(S, { at: st.at, yes: null, hand: null, peek: null, wide: false, ...(S.table && { sel: null, who: false }) });
+      Object.assign(S, { at: st.at, yes: null, hand: null, peek: null, ...(S.table && { sel: null, who: false }) });
       rest();
     }
     if (S.yes !== null && !toAnswer(st).length) S.yes = null;
@@ -807,7 +802,6 @@
     setLevel: (el) => act('setLevel', { level: el.dataset.id }),
 
     clue: () => local({ clueOpen: !S.clueOpen, look: null }),
-    wide: () => local({ wide: !S.wide }),
     look: (el) => local({ look: S.look === el.dataset.player ? null : el.dataset.player, cell: null, lookHand: 0 }),
     help: () => local({ look: S.look === 'ajuda' ? null : 'ajuda', cell: null }),
     guide(el) {
